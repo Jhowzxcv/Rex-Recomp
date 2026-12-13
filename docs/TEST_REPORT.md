@@ -221,3 +221,14 @@ Só entra aqui o que foi executado, com data, comando e resultado real.
   Rex e explodem perto mesmo no canto — não passei dele jogando por screenshot
   (limite do método, não defeito observado: o jogo responde, conta dano, mata
   e volta ao checkpoint normalmente).
+
+### T-022 Resistência de 40 min (2026-12-13, Release)
+- `tests/input/soak_credits.txt` (menu → Credits, que ficam rolando em loop) +
+  `scripts/sample-memory.ps1` a cada 30 s; `logs/soak-credits-20261213-190429.csv`.
+- 2400 s sem crash, sem chamada não implementada; 60,0 leituras de controle/s
+  em 236 de 239 medições (2× 59,9, 1× 54,0 no boot).
+- Memória privada 1090,7 MB (t=61 s) → 1096,5 MB (t=2372 s): +6 MB em 38 min,
+  platô — sem vazamento visível. Working set 452–487 MB, handles 1198–1295,
+  threads 62–68.
+- Limite: o loop dos créditos exercita vídeo de fundo, Scaleform e áudio, não
+  gameplay; resistência em fase fica para o playtest.
