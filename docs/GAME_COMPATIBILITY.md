@@ -24,7 +24,7 @@ em `docs/KNOWN_ISSUES.md`).
 
 | # | Missão | Xenia Canary | Port | Evidência |
 |---|---|---|---|---|
-| 1 | Queda livre (tutorial "Use the Left Stick to move Rex and collect the Nanites") | não testado | **jogável com defeitos?** — cutscene, destroços, Boogie Pack, dano, morte e checkpoint ok; fim da fase ainda não alcançado | T-017, T-019, T-021 |
+| 1 | Queda livre (tutorial "Use the Left Stick to move Rex and collect the Nanites") | não testado | **boot** (em teste) — cutscene, destroços, Boogie Pack, dano, morte e checkpoint funcionam, sem defeito observado; o fim da fase ainda não foi alcançado | T-017, T-019, T-021 |
 | — | (demais missões: listar pelos dados do jogo) | | | |
 
 ## Referência externa
