@@ -4,7 +4,7 @@
   SHA-256 fixados. Não precisa de administrador e não altera o sistema.
 
 .DESCRIPTION
-  Instala: CMake, Ninja, Ghidra, a extensão XEXLoaderWV e o 7-Zip. O LLVM 23.1.7
+  Instala: CMake, Ninja, Ghidra, a extensão XEXLoaderWV, o 7-Zip e o JDK 25 (para o Ghidra). O LLVM 23.1.7
   portátil (~900 MB) só entra com -Only llvm (plano B do D-003).
   NÃO instala o Visual Studio 2026 Build Tools (MSVC + Windows SDK + Clang 22+):
   esse exige aceitar a licença da Microsoft e elevação (UAC) — ver
@@ -14,7 +14,7 @@
   Um hash divergente aborta a instalação e apaga o download.
 
 .PARAMETER Only
-  Lista opcional de componentes (cmake, ninja, ghidra, xexloader, 7zr, 7zip, llvm).
+  Lista opcional de componentes (cmake, ninja, ghidra, xexloader, 7zr, 7zip, jdk, llvm).
 #>
 [CmdletBinding()]
 param(
@@ -72,6 +72,16 @@ $Components = [ordered]@{
         Dest   = '7zip'           # tools/7zip/7z.exe
         Strip  = $false
         Via7zr = $true
+    }
+    # JDK 25 portátil (Eclipse Temurin, github.com/adoptium/temurin25-binaries):
+    # o Ghidra 12.2 exige Java >= 25 (Ghidra/application.properties:
+    # application.java.min=25) e a máquina só tem o 23. Só o Ghidra usa (JAVA_HOME
+    # dentro de scripts/ghidra-analyze.ps1); o Java do sistema não muda.
+    jdk = @{
+        Url    = 'https://github.com/adoptium/temurin25-binaries/releases/download/jdk-25.0.5.1%2B2/OpenJDK25U-jdk_x64_windows_hotspot_25.0.5.1_2.zip'
+        Sha256 = '849d380ab0a64d9098e7d3a2de28beb73841c3b255c8284f019ccd8748c5eb5b'
+        Dest   = 'jdk'            # tools/jdk/bin/java.exe
+        Strip  = $true
     }
     # Só com -Only llvm: é o plano B do D-003, para quando o Clang do VS for < 22.
     llvm = @{

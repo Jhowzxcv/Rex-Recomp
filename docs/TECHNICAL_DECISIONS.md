@@ -48,7 +48,13 @@ quando houver evidência do binário.
   pelo 7-zip.org) para abrir pacotes do jogo; sem instalação no sistema.
 - Build do SDK: `scripts/build-sdk.ps1` (procedimento oficial do SDK, uma
   configuração por vez, logs em `logs/build/`).
-- Ghidra **12.2** + XEXLoaderWV **12.2** para a Fase 2 (JDK 23 já instalado).
+- Ghidra **12.2** + XEXLoaderWV **12.2** para a Fase 2. **Correção (13/12):** o
+  Ghidra 12.2 exige Java ≥ 25 (`Ghidra/application.properties`:
+  `application.java.min=25`); o JDK 23 da máquina não serve. Instalado o
+  **Temurin 25.0.5.1+2** portátil em `tools/jdk` (release oficial
+  `adoptium/temurin25-binaries`, SHA-256 `849d380a…c5eb5b` conferido), usado só
+  via `JAVA_HOME` dentro de `scripts/ghidra-analyze.ps1`. A extensão é instalada
+  em `tools/ghidra/Ghidra/Extensions/XEXLoaderWV` na primeira análise.
 - Adiados até serem necessários: RenderDoc/PIX (Fase 5), WinDbg (Fase 4).
 
 ## D-004 — Backend gráfico: D3D12 primeiro (provisória, 2026-12-13)
@@ -127,6 +133,11 @@ Clones só sob demanda em `references/` (gitignored), com o commit anotado aqui.
   "has no CallEdge" exigem revisão no disassembler — nada de `--force`.
 - `scripts/codegen.ps1 -Apply` repete codegen → aplicar até passar ou sobrar
   só revisão manual.
+- Para alvos de `b`, o procedimento do SDK (achar no disassembler o início da
+  função que contém o alvo) é feito com o `functions.csv` do Ghidra
+  (`codegen_errors.py --ghidra-functions`, menor função que contém o endereço).
+  Só é aplicado com `-ApplyGhidra`, e a entrada leva o nome da função do Ghidra
+  no comentário para revisão.
 
 ## D-013 — Pastas de execução fora do build (2026-12-13)
 - `scripts/run-game.ps1`: `app.log_root` = `logs/run/<data>-<config>/`,

@@ -70,6 +70,9 @@ O `CMakeLists.txt`, o `CMakePresets.json`, o `genrex_manifest.toml` e
   5. `scripts/codegen.ps1 [-Apply]` — codegen isolado; `-Apply` declara alvos de
      `bl` em `config/functions.toml` (D-012);
   6. `scripts/build-game.ps1 [-Config Debug]` → `scripts/run-game.ps1 [-Seconds N]`.
+- Fase 2: `scripts/ghidra-analyze.ps1` (Ghidra 12.2 + XEXLoaderWV + JDK 25 de
+  `tools/jdk`) → `logs/ghidra/<data>/functions.csv|blocks.csv|strings.tsv`;
+  `codegen.ps1` usa o `functions.csv` mais recente para localizar alvos de `b`.
 - SDK: `scripts/build-sdk.ps1` (instala em `third_party/rexglue-sdk/out/install`).
 - Testes próprios: `py -3.13 -I -m unittest discover -s tests -v` e
   `pwsh -NoProfile -File tests/test_prepare_assets.ps1`.

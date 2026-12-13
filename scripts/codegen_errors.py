@@ -18,6 +18,7 @@ Regras (docs/site/pages/getting-started.md, "Fix Analysis Errors"):
 
 Uso:
   py -3.13 -I scripts/codegen_errors.py <log> [--functions config/functions.toml] [--apply] [--json out.json]
+      [--ghidra-functions logs/ghidra/<data>/functions.csv [--apply-ghidra]]
 
 --apply acrescenta só os alvos de `bl` novos ao arquivo de funções (um include
 do manifesto que é nosso; o manifesto gerado pelo `rexglue init` não é tocado).
@@ -26,6 +27,8 @@ Saída: 0 = sem erros no log; 3 = há erros (com ou sem entradas aplicadas); 1 =
 from __future__ import annotations
 
 import argparse
+import bisect
+import csv
 import datetime as _dt
 import json
 import re
@@ -143,9 +146,10 @@ FUNCTIONS_HEADER = """\
 """
 
 
-def apply_bl_targets(path: Path, targets: dict[int, list[int]], stamp: str) -> list[int]:
+def append_functions(path: Path, entries: dict[int, str]) -> list[int]:
+    """Acrescenta `0xADDR = {}  # comentário` para os endereços ainda não declarados."""
     have = declared_functions(path)
-    new = [a for a in targets if a not in have]
+    new = [a for a in entries if a not in have]
     if not new:
         return []
     text = path.read_text(encoding="utf-8") if path.exists() else FUNCTIONS_HEADER
@@ -153,14 +157,65 @@ def apply_bl_targets(path: Path, targets: dict[int, list[int]], stamp: str) -> l
         text = text.rstrip("\n") + "\n\n[functions]\n"
     if not text.endswith("\n"):
         text += "\n"
-    lines = []
-    for a in new:
-        sites = ", ".join(f"0x{s:08X}" for s in sorted(set(targets[a]))[:4])
-        more = "" if len(set(targets[a])) <= 4 else f" (+{len(set(targets[a])) - 4})"
-        lines.append(f"0x{a:08X} = {{}}  # bl de {sites}{more}; codegen {stamp}")
+    lines = [f"0x{a:08X} = {{}}  # {entries[a]}" for a in new]
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text + "\n".join(lines) + "\n", encoding="utf-8")
     return new
+
+
+def apply_bl_targets(path: Path, targets: dict[int, list[int]], stamp: str) -> list[int]:
+    entries = {}
+    for a, sites_all in targets.items():
+        uniq = sorted(set(sites_all))
+        sites = ", ".join(f"0x{s:08X}" for s in uniq[:4])
+        more = "" if len(uniq) <= 4 else f" (+{len(uniq) - 4})"
+        entries[a] = f"bl de {sites}{more}; codegen {stamp}"
+    return append_functions(path, entries)
+
+
+@dataclass
+class GhidraFunc:
+    entry: int
+    lo: int
+    hi: int
+    name: str
+
+
+class GhidraIndex:
+    """Funções exportadas por scripts/ghidra/ExportProgramInfo.java (functions.csv)."""
+
+    def __init__(self, funcs: list[GhidraFunc]):
+        self.funcs = sorted(funcs, key=lambda g: g.lo)
+        self.los = [g.lo for g in self.funcs]
+
+    @classmethod
+    def load(cls, path: Path) -> "GhidraIndex":
+        with path.open(encoding="utf-8", newline="") as f:
+            rows = [GhidraFunc(int(r["entry"], 16), int(r["min"], 16), int(r["max"], 16), r["name"])
+                    for r in csv.DictReader(f)]
+        return cls(rows)
+
+    def containing(self, addr: int) -> GhidraFunc | None:
+        """Menor função cujo intervalo [min, max] contém o endereço."""
+        i = bisect.bisect_right(self.los, addr) - 1
+        best = None
+        for g in self.funcs[max(0, i - 16): i + 1]:
+            if g.lo <= addr <= g.hi and (best is None or g.hi - g.lo < best.hi - best.lo):
+                best = g
+        return best
+
+
+def ghidra_candidates(review: list[Entry], index: GhidraIndex) -> list[dict]:
+    """Para `b` sem função: o início da função do Ghidra que contém o alvo
+    (o procedimento de getting-started.md, "Fix Analysis Errors", feito pelo Ghidra)."""
+    out = []
+    for e in review:
+        if e.category != "UnresolvedCall" or e.kind != "b" or e.reason != "has a target in no function":
+            continue
+        g = index.containing(e.address)
+        out.append({"target": e.address, "site": e.site, "entry": g.entry if g else None,
+                    "name": g.name if g else None})
+    return out
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -169,6 +224,9 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--functions", type=Path, default=Path("config/functions.toml"))
     ap.add_argument("--apply", action="store_true", help="acrescenta os alvos de bl novos ao arquivo de funções")
     ap.add_argument("--json", type=Path, help="grava o relatório em JSON")
+    ap.add_argument("--ghidra-functions", type=Path, help="functions.csv do Ghidra para localizar alvos de b")
+    ap.add_argument("--apply-ghidra", action="store_true",
+                    help="acrescenta o início da função do Ghidra que contém cada alvo de b")
     args = ap.parse_args(argv)
 
     if not args.log.exists():
@@ -210,6 +268,25 @@ def main(argv: list[str] | None = None) -> int:
         for a in pending[:50]:
             print(f"  0x{a:08X} = {{}}")
 
+    cands: list[dict] = []
+    applied_g: list[int] = []
+    if args.ghidra_functions:
+        cands = ghidra_candidates(review, GhidraIndex.load(args.ghidra_functions))
+        found = [c for c in cands if c["entry"] is not None]
+        print(f"alvos de b localizados no Ghidra: {len(found)} de {len(cands)}")
+        for c in cands[:50]:
+            where = (f"função {c['name']} começa em 0x{c['entry']:08X}" if c["entry"] is not None
+                     else "fora de qualquer função do Ghidra")
+            print(f"  b 0x{c['target']:08X} de 0x{c['site']:08X}: {where}")
+        if args.apply_ghidra and found:
+            stamp = _dt.datetime.now().strftime("%Y-%m-%d %H:%M")
+            entries: dict[int, str] = {}
+            for c in found:
+                entries.setdefault(c["entry"], f"início pelo Ghidra ({c['name']}) para b 0x{c['target']:08X} "
+                                               f"de 0x{c['site']:08X}; codegen {stamp}")
+            applied_g = append_functions(args.functions, entries)
+            print(f"aplicado em {args.functions} (Ghidra): {len(applied_g)} nova(s) entrada(s)")
+
     if args.json:
         result = {
             "errors": len(rep.entries),
@@ -219,6 +296,9 @@ def main(argv: list[str] | None = None) -> int:
             "review": [dict(asdict(e), address=f"0x{e.address:08X}",
                             site=None if e.site is None else f"0x{e.site:08X}") for e in review],
             "applied": [f"0x{a:08X}" for a in applied],
+            "ghidra_candidates": [{k: (f"0x{v:08X}" if isinstance(v, int) else v) for k, v in c.items()}
+                                  for c in cands],
+            "applied_ghidra": [f"0x{a:08X}" for a in applied_g],
         }
         args.json.write_text(json.dumps(result, indent=2, ensure_ascii=False), encoding="utf-8")
     return 3

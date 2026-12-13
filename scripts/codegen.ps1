@@ -13,6 +13,10 @@
   Nunca usa --force (critério da Fase 3: codegen sem erros de validação).
 
 .PARAMETER Apply      Acrescenta automaticamente os alvos de `bl`.
+.PARAMETER GhidraFunctions  functions.csv do Ghidra (scripts/ghidra-analyze.ps1) para
+                      localizar alvos de `b`. Padrão: o mais recente em logs/ghidra/.
+.PARAMETER ApplyGhidra  Com -Apply, também acrescenta o início (pelo Ghidra) da função
+                      que contém cada alvo de `b`. Revisar o resultado no Ghidra.
 .PARAMETER MaxRounds  Limite de rodadas com -Apply (padrão 15).
 .PARAMETER LogLevel   Nível de log do rexglue (padrão info).
 .PARAMETER Threads    Threads do codegen (0 = todas).
@@ -22,6 +26,8 @@
 [CmdletBinding()]
 param(
     [switch] $Apply,
+    [string] $GhidraFunctions,
+    [switch] $ApplyGhidra,
     [int] $MaxRounds = 15,
     [string] $LogLevel = 'info',
     [int] $Threads = 0
@@ -37,6 +43,13 @@ $LogDir = Get-GenRexLogDir 'codegen'
 $rex = Get-RexglueExe
 $parser = Join-Path $Root 'scripts\codegen_errors.py'
 $funcs = Join-Path $Root 'config\functions.toml'
+if (-not $GhidraFunctions) {
+    $latest = Get-ChildItem (Join-Path $Root 'logs\ghidra') -Recurse -Filter functions.csv -ErrorAction SilentlyContinue |
+        Sort-Object LastWriteTime | Select-Object -Last 1
+    if ($latest) { $GhidraFunctions = $latest.FullName }
+}
+if ($GhidraFunctions) { Write-Host "funções do Ghidra: $GhidraFunctions" }
+elseif ($ApplyGhidra) { throw '-ApplyGhidra sem functions.csv — rode scripts/ghidra-analyze.ps1.' }
 
 $rounds = if ($Apply) { $MaxRounds } else { 1 }
 for ($round = 1; $round -le $rounds; $round++) {
@@ -61,6 +74,8 @@ for ($round = 1; $round -le $rounds; $round++) {
     $json = Join-Path $LogDir "codegen-$stamp.errors.json"
     $pyArgs = @('-3.13', '-I', $parser, $merged, '--functions', $funcs, '--json', $json)
     if ($Apply) { $pyArgs += '--apply' }
+    if ($GhidraFunctions) { $pyArgs += @('--ghidra-functions', $GhidraFunctions) }
+    if ($Apply -and $ApplyGhidra) { $pyArgs += '--apply-ghidra' }
     & py @pyArgs
     $pcode = $LASTEXITCODE
     if ($pcode -eq 1) { throw 'codegen_errors.py falhou.' }
@@ -70,7 +85,8 @@ for ($round = 1; $round -le $rounds; $round++) {
         exit 1
     }
     if (-not $Apply) { exit 3 }
-    if (-not $report.applied -or $report.applied.Count -eq 0) {
+    $newCount = @($report.applied).Count + @($report.applied_ghidra).Count
+    if ($newCount -eq 0) {
         Write-Host "`nSem novas funções automáticas; sobram $($report.review.Count) erro(s) para revisão manual." -ForegroundColor Yellow
         exit 3
     }

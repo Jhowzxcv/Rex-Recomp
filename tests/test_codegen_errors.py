@@ -79,6 +79,35 @@ class CodegenErrorsTest(unittest.TestCase):
             ce.main([str(log), "--functions", str(funcs), "--apply"])
             self.assertEqual(funcs.read_text(encoding="utf-8"), before)
 
+    def test_ghidra_resolves_b_targets(self):
+        with tempfile.TemporaryDirectory() as d:
+            csv_path = Path(d) / "functions.csv"
+            csv_path.write_text(
+                "entry,min,max,bytes,name,thunk\n"
+                "0x82005600,0x82005600,0x820056FF,256,FUN_82005600,false\n"
+                "0x82005640,0x82005640,0x8200567F,64,inner,false\n"   # aninhada: a menor vence
+                "0x82009000,0x82009000,0x8200900F,16,FUN_82009000,false\n",
+                encoding="utf-8")
+            idx = ce.GhidraIndex.load(csv_path)
+            self.assertEqual(idx.containing(0x82005678).name, "inner")
+            self.assertEqual(idx.containing(0x82005610).entry, 0x82005600)
+            self.assertIsNone(idx.containing(0x82008000))
+
+            rep = ce.parse_log(LOG)
+            cands = ce.ghidra_candidates(rep.review(), idx)
+            self.assertEqual(cands, [{"target": 0x82005678, "site": 0x82000100,
+                                      "entry": 0x82005640, "name": "inner"}])
+
+            log = Path(d) / "codegen.log"
+            log.write_text(LOG, encoding="utf-8")
+            funcs = Path(d) / "functions.toml"
+            ce.main([str(log), "--functions", str(funcs), "--ghidra-functions", str(csv_path)])
+            self.assertFalse(funcs.exists())  # sem --apply-ghidra nada é escrito
+            ce.main([str(log), "--functions", str(funcs), "--ghidra-functions", str(csv_path),
+                     "--apply-ghidra"])
+            data = tomllib.loads(funcs.read_text(encoding="utf-8"))
+            self.assertEqual(list(data["functions"]), ["0x82005640"])
+
     def test_existing_hex_without_prefix_counts(self):
         with tempfile.TemporaryDirectory() as d:
             funcs = Path(d) / "functions.toml"

@@ -18,6 +18,7 @@
   3. `scripts/run-xenia-baseline.ps1` (Fase 1)
   4. `scripts/init-project.ps1` → `scripts/codegen.ps1 -Apply` (Fase 3)
   5. `scripts/build-game.ps1` → `scripts/run-game.ps1 -Seconds 60`
+  - Fase 2 em paralelo: `scripts/ghidra-analyze.ps1` (funções/strings/seções)
 - **Próximo:** assim que o download terminar, executar 1→2, registrar
   Title/Media ID e hashes, e seguir as fases.
 
@@ -61,3 +62,8 @@
   `run-xenia-baseline.ps1`; `config/functions.toml` (include do manifesto);
   `tests/synthetic.py` (XEX2 e ISO GDFX sintéticos). Decisões D-011 a D-013,
   testes T-009 a T-012.
+- Ghidra: o 12.2 exige Java 25 (a máquina tem 23) — D-003 corrigido, Temurin
+  25 portátil em `tools/jdk` com hash conferido. `ghidra-analyze.ps1` +
+  `scripts/ghidra/ExportProgramInfo.java` testados (T-013); o `functions.csv`
+  alimenta o `codegen_errors.py` para alvos de `b`.
+- Download às 08:01: 2,24 GB de 3,55 GB (~0,13 MB/s).

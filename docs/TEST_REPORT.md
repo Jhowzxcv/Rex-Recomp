@@ -98,3 +98,17 @@ Só entra aqui o que foi executado, com data, comando e resultado real.
   gravado na pasta da sessão, `content_root`/`cache_root` desviados para
   `saves/xenia/`, `xenia-canary.config.toml` do usuário com o mesmo SHA-256
   antes e depois. O resumo ignora o despejo de configuração do início do log.
+
+### T-013 Ghidra headless (`scripts/ghidra-analyze.ps1`)
+- JDK 25 portátil + Ghidra 12.2 + XEXLoaderWV, projeto em pasta temporária.
+- PE pequeno conhecido (`tools/7zr/7zr.exe`): o XEXLoaderWV checa a assinatura e
+  recusa, o loader PE assume; análise completa e `ExportProgramInfo.java` exportou
+  **4343 funções e 763 strings em 0,7 min** (`functions.csv`, `blocks.csv`,
+  `strings.tsv`).
+- XEX2 sintético: o Ghidra escolhe "XEX Loader by Warranty Voider" com
+  `PowerPC:BE:64:A2ALT-32addr`; a carga falha depois (o sintético não tem o
+  cabeçalho de formato/imagem PE), e o script devolve falha (saída 1) porque
+  `functions.csv` não foi gerado — comportamento esperado.
+- `codegen_errors.py` com `functions.csv`: teste novo
+  `test_ghidra_resolves_b_targets` (função aninhada → vence a menor; endereço
+  fora de função → nenhum; nada é escrito sem `--apply-ghidra`). Python: **12/12**.
