@@ -1,0 +1,25 @@
+# Tabelas de salto (bctr) declaradas à mão — incluído pelo genrex_manifest.toml.
+#
+# Uma entrada aqui substitui a detecção automática do codegen para aquele bctr
+# (docs do SDK: reference/manifest.md § [[switch_tables]]). Rótulo 0 vira
+# __builtin_trap() no código gerado (builder/control_flow.cpp): use só para um
+# caso provadamente inalcançável, com a prova no comentário.
+
+# sub_824D6108, bctr em 0x824D6234 (índice r10 = palavra & 0x3F).
+# Tabela de bytes em 0x82008E30, alvo = 0x824D6238 + 4*byte, sem verificação de
+# limite antes do bctr (switch com default __assume(0)). A detecção automática
+# leu 17 entradas (a 18ª aponta para fora da região de código) e aceitou a
+# entrada 13 = 0x824D6454, que é o endereço de retorno do "bl 0x824d4dc8" dentro
+# de OUTRA função (sub_824D6430, quadro de 96 bytes; sub_824D6108 usa 192 e
+# termina em __restgprlr_20). Um salto real para lá corromperia a pilha, então o
+# caso 13 é lixo de tabela de um valor que não ocorre. Sem esta entrada o código
+# gerado não compila ("use of undeclared label loc_824D6454/64A4/64A8/64B8").
+# Diagnóstico: logs/codegen/trace-20261213.log (rexglue --log-level trace).
+[[switch_tables]]
+address = 0x824D6234
+register = 10
+labels = [
+  0x824D62BC, 0x824D62C8, 0x824D62D4, 0x824D62E0, 0x824D62EC, 0x824D62F8,
+  0x824D6304, 0x824D6310, 0x824D6320, 0x824D6238, 0x824D6238, 0x824D6238,
+  0x824D6334, 0x00000000, 0x824D6260, 0x824D632C, 0x824D6334,
+]

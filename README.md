@@ -4,12 +4,14 @@ Port nativo para Windows x86-64 de *Generator Rex: Agent of Providence*
 (Xbox 360, 2011) por recompilação estática do executável original sobre o
 [ReXGlue SDK](https://github.com/rexglue/rexglue-sdk).
 
+Autor: **Jhowzxcv** ([github.com/Jhowzxcv](https://github.com/Jhowzxcv)).
+
 > Este repositório **não contém** nada do jogo. Para usar o port você precisa
 > de uma cópia própria do disco de Xbox 360. Ver `assets/README.md`.
 
 ## Estado
 
-Fase 0 (preflight). Ver `docs/PROGRESS.md` e `docs/ROADMAP.md`.
+Fase 3: o jogo recompilado compila e chega à tela de título. Ver `docs/PROGRESS.md` e `docs/ROADMAP.md`.
 
 ## Requisitos (Windows)
 

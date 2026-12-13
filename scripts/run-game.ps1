@@ -13,6 +13,10 @@
 .PARAMETER LogLevel  log.level do runtime (padrão info).
 .PARAMETER Seconds   Encerra o processo após N segundos (teste de fumaça). 0 = sem limite.
 .PARAMETER Extra     Outras configurações, ex.: '--gpu.vsync=false','--log.categories.gpu=debug'.
+.PARAMETER InputScript  Roteiro de entrada (docs/TESTING.md): usa só o controle virtual "script"
+                        (--hid.drivers=script, --hid.background_input=true); controles físicos e
+                        teclado ficam de fora, para o teste ser reprodutível.
+.PARAMETER Saves     Pasta de saves/perfil (padrão saves/user). Testes usam uma pasta própria.
 
   Saída: o código de saída do jogo; 124 se encerrado por -Seconds.
 #>
@@ -22,7 +26,9 @@ param(
     [string] $GameRoot,
     [string] $LogLevel = 'info',
     [int] $Seconds = 0,
-    [string[]] $Extra = @()
+    [string[]] $Extra = @(),
+    [string] $InputScript,
+    [string] $Saves
 )
 
 $ErrorActionPreference = 'Stop'
@@ -36,7 +42,7 @@ $GameRoot = (Resolve-Path -LiteralPath $GameRoot).Path
 $stamp = Get-GenRexStamp
 $runDir = Join-Path (Get-GenRexLogDir 'run') "$stamp-$Config"
 New-Item -ItemType Directory -Force -Path $runDir | Out-Null
-$user = Join-Path $Root 'saves\user'
+$user = if ($Saves) { $Saves } else { Join-Path $Root 'saves\user' }
 $cache = Join-Path $Root 'saves\cache'
 New-Item -ItemType Directory -Force -Path $user, $cache | Out-Null
 
@@ -47,6 +53,13 @@ $gameArgs = @(
     "--app.cache_root=$cache",
     "--log.level=$LogLevel"
 ) + $Extra
+if ($InputScript) {
+    $InputScript = (Resolve-Path -LiteralPath $InputScript).Path
+    $env:GENREX_INPUT_SCRIPT = $InputScript
+    $gameArgs += @('--hid.drivers=script', '--hid.background_input=true')
+    Copy-Item -LiteralPath $InputScript -Destination (Join-Path $runDir 'input-script.txt')
+    Write-Host "roteiro: $InputScript"
+}
 
 Write-Host "exe : $exe"
 Write-Host "run : $runDir"

@@ -9,4 +9,4 @@ hook_sources = ["src"]
 [entrypoint]
 file_path = "assets/default.xex"
 out_directory_path = "generated/default"
-includes = ["config/functions.toml"]
+includes = ["config/functions.toml", "config/switch_tables.toml"]

@@ -65,6 +65,13 @@ for ($round = 1; $round -le $rounds; $round++) {
     if ($code -eq 0) {
         Write-Host '[ok] codegen sem erros de validação.' -ForegroundColor Green
         Write-Host "generated/: $([Math]::Round(((Get-ChildItem (Join-Path $Root 'generated') -Recurse -File | Measure-Object Length -Sum).Sum)/1MB,1)) MB; livre: $(Get-FreeGB) GB"
+        # A validação do codegen não pega goto para rótulo fora da função (tabela de
+        # salto com entrada falsa, D-014): checa o código gerado antes do build.
+        & py -3.13 -I (Join-Path $PSScriptRoot 'check_generated.py') (Join-Path $Root 'generated\default') --json (Join-Path $LogDir "check-generated-$stamp.json")
+        if ($LASTEXITCODE -ne 0) {
+            Write-Host '[FALHA] código gerado com goto para rótulo inexistente — declare a tabela em config/switch_tables.toml.' -ForegroundColor Red
+            exit 3
+        }
         exit 0
     }
 

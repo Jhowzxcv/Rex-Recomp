@@ -1,0 +1,4 @@
+# Boot até o menu principal: START na tela de título e A para confirmar o que vier.
+12 0.3 press START
+16 0.3 press A
+20 0.3 press A

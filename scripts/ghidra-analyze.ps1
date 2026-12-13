@@ -17,6 +17,8 @@
 .PARAMETER ExportOnly  Reabre o projeto existente e só exporta (sem reimportar).
 .PARAMETER MaxCpu      Núcleos para a análise (padrão: todos).
 .PARAMETER ProjectDir  Pasta do projeto Ghidra (padrão: out\ghidra; os testes usam uma temporária).
+.PARAMETER MaxMem      Heap máximo da JVM (padrão 8G). O padrão do Ghidra (2G) estoura na análise
+                       do XEX do jogo (OutOfMemoryError no AddressTableAnalyzer, 13/12).
 #>
 [CmdletBinding()]
 param(
@@ -24,7 +26,8 @@ param(
     [switch] $NoAnalysis,
     [switch] $ExportOnly,
     [int] $MaxCpu = [Environment]::ProcessorCount,
-    [string] $ProjectDir
+    [string] $ProjectDir,
+    [ValidatePattern('^\d+[MG]$')] [string] $MaxMem = '8G'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -37,6 +40,7 @@ $Xex = (Resolve-Path -LiteralPath $Xex).Path
 $jdk = Join-Path $Tools 'jdk'
 if (-not (Test-Path (Join-Path $jdk 'bin\java.exe'))) { throw 'JDK 25 ausente — rode scripts/setup-toolchain.ps1 -Only jdk.' }
 $env:JAVA_HOME = $jdk
+$env:GHIDRA_HEADLESS_MAXMEM = $MaxMem
 $env:PATH = "$jdk\bin;" + $env:PATH
 
 $ghidra = Join-Path $Tools 'ghidra'
