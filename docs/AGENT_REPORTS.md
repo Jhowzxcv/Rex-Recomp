@@ -41,3 +41,32 @@ Resumo revisado de cada tarefa delegada. A saída bruta fica em `logs/agents/`
   `REX_EXPORT_STUB`).
 - **Resultado incorporado:** `docs/KNOWN_ISSUES.md` (tabela de stubs),
   `docs/REVERSE_ENGINEERING.md` (pontos de atenção), D-002/D-004/D-006.
+
+## AR-003 — Codex: revisão independente do código próprio (2026-12-13)
+
+- **Agente/modelo:** `codex exec` 0.173.0, `gpt-6.1-sol`, `-s read-only`, numa
+  cópia feita com `git archive HEAD` (só o que está no Git: código e docs
+  próprios; nada do jogo, nada de `generated/`). O ambiente do Codex bloqueou a
+  criação de processos — a revisão foi estática.
+- **Saída bruta:** `logs/agents/codex-review-20261213.md`.
+- **13 achados, todos conferidos no código e corrigidos (commit desta data):**
+
+| # | Onde | Gravidade | Correção |
+|---|---|---|---|
+| 1 | `package-dist.ps1` apagava `dist/genrex` inteiro (saves em `user/`) | alta | atualiza só `.exe`/`.dll`; `user/ cache/ logs/` e `genrex.toml` editado preservados |
+| 2 | `memtool`: `std::stod` e `args.substr(5)` lançavam exceção dentro de `GetDeviceState` | alta | conversões sem exceção, mensagens de uso; teste de fumaça com 7 comandos malformados: sem crash |
+| 3 | `memtool`: endereço/valor truncados (`0x143F24C78`, `256` como `u8`) | alta | consumo total, endereço ≤ 32 bits, valor dentro da largura do tipo |
+| 4 | `memtool`: corrida entre `VirtualQuery` e o acesso | alta | **aceito e documentado**: ferramenta só de teste; janela curta, não zero (comentário no código e `docs/TESTING.md`) |
+| 5 | busca descartava bloco de 64 KiB parcialmente protegido | média | `scan` e `next` por página de 4 KiB |
+| 6 | roteiro aceitava `nan`/`inf` e soma que estoura | média | `isfinite` no tempo e em início+duração; 3 casos novos no teste C++ |
+| 7 | `inspect_game.py`: `strtab_size` sem limite | média | limitada ao cabeçalho; teste com `0xFFFFFFFF` |
+| 8 | `run-game`/`run-xenia-baseline`: aspas sem escape (`C:\Meus saves\`) | média | `ConvertTo-WinArgument`/`Join-WinArguments` (regra do CRT); `tests/test_winargs.ps1` ida e volta, 9 casos |
+| 9 | `-Saves` relativo ia para pastas diferentes | média | caminho absoluto antes de criar e passar |
+| 10 | `setup-toolchain -Only 7zr,7zip` não casava nada | média | separa por vírgula, recusa nome desconhecido |
+| 11 | LLVM portátil aceito no check-env mas não usado no build | média | `Enter-GenRexDevShell` usa `tools/llvm` se o Clang do VS for < 22 |
+| 12 | `import_status.py`: `//.*` com `re.S` engolia o corpo | média | comentários de bloco e de linha tratados à parte; teste com comentário antes do stub; totais revalidados (259/41/2, iguais) |
+| 13 | `prepare-assets`: destino relativo quebrava o inventário | baixa | destino absoluto + `GetRelativePath` |
+
+- **Testes depois das correções:** Python 19/19, C++ ok, escape de argumentos
+  9/9, `test_prepare_assets.ps1` ok, todos os `.ps1` sem erro de sintaxe,
+  Release recompilado (0 avisos) e testado.

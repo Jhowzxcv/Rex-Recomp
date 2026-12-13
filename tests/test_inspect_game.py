@@ -45,6 +45,18 @@ class InspectXexTest(unittest.TestCase):
         self.assertEqual(info["security_info"]["load_address"], "0x82000000")
         self.assertEqual(info["security_info"]["region"], "0x000000FF")
 
+    def test_import_string_table_bounded(self):
+        """strtab_size absurdo não faz o parser andar além do cabeçalho (revisão do Codex)."""
+        data = bytearray(build_xex())
+        names_at = data.find(b"xboxkrnl.exe\0")
+        self.assertGreater(names_at, 8)
+        struct.pack_into(">I", data, names_at - 8, 0xFFFFFFFF)
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "default.xex"
+            p.write_bytes(bytes(data))
+            info = ig.parse_xex(p)  # antes: laço de ~4 bilhões de iterações
+        self.assertIn("import_libraries", info)
+
     def test_rejects_non_xex(self):
         with tempfile.TemporaryDirectory() as d:
             p = Path(d) / "x.xex"

@@ -11,6 +11,7 @@
 #pragma once
 
 #include <cctype>
+#include <cmath>
 #include <charconv>
 #include <cstdint>
 #include <format>
@@ -56,7 +57,7 @@ inline bool ParseNumber(const std::string& s, double& out) {
   const char* b = s.data();
   const char* e = b + s.size();
   auto r = std::from_chars(b, e, out);
-  return r.ec == std::errc() && r.ptr == e;
+  return r.ec == std::errc() && r.ptr == e && std::isfinite(out);  // nan/inf não são tempos
 }
 
 inline bool ParseInt(const std::string& s, std::int32_t& out) {
@@ -93,6 +94,7 @@ inline ParseResult Parse(std::string_view text) {
     if (relative) ev.start += previous_start;
     if (!ParseNumber(w[1], ev.duration) || ev.duration <= 0)
       return fail("duração inválida: " + w[1]);
+    if (!std::isfinite(ev.start + ev.duration)) return fail("tempo fora do limite");
     std::string action = w[2];
     for (auto& c : action) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
     if (action == "press") {

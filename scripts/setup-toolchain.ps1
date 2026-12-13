@@ -110,6 +110,12 @@ function Get-Verified([string] $Url, [string] $Sha256) {
     return $file
 }
 
+# "-Only 7zr,7zip" chega como um texto só via "pwsh -File": separa por vírgula e
+# recusa nomes desconhecidos (antes nada casava e o script terminava "com sucesso").
+$Only = @($Only | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+$unknown = @($Only | Where-Object { $Components.Keys -notcontains $_ })
+if ($unknown) { throw "componente desconhecido: $($unknown -join ', ') (válidos: $($Components.Keys -join ', '))" }
+
 foreach ($name in $Components.Keys) {
     if ($Only -and ($Only -notcontains $name)) { continue }
     $c = $Components[$name]

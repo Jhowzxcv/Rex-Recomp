@@ -47,6 +47,12 @@ function Enter-GenRexDevShell([int] $Jobs = [Environment]::ProcessorCount) {
     & (Join-Path $vs 'Common7\Tools\Launch-VsDevShell.ps1') -Arch amd64 -HostArch amd64 -SkipAutomaticLocation *>&1 | Out-Null
     $tools = Join-Path $script:GenRexRoot 'tools'
     $llvm = Join-Path $vs 'VC\Tools\Llvm\x64\bin'
+    # Plano B do D-003: se o Clang do VS for < 22 e houver o LLVM portátil, usar ele
+    # (antes o check-env aceitava tools/llvm, mas o build seguia com o Clang do VS).
+    $portable = Join-Path $tools 'llvm\bin'
+    $vsClang = Join-Path $llvm 'clang++.exe'
+    $vsMajor = if (Test-Path $vsClang) { [int](((& $vsClang --version) -join ' ') -replace '^.*?clang version (\d+).*$', '$1') } else { 0 }
+    if ($vsMajor -lt 22 -and (Test-Path (Join-Path $portable 'clang++.exe'))) { $llvm = $portable }
     $env:PATH = "$tools\cmake\bin;$tools\ninja;$llvm;" + $env:PATH
     $env:CMAKE_BUILD_PARALLEL_LEVEL = "$Jobs"
     [pscustomobject]@{
@@ -74,3 +80,24 @@ function Invoke-InspectGame([string] $Target, [string] $JsonOut, [switch] $NoHas
 
 $script:GenRexTitleId = '415608AD'
 function Get-GenRexTitleId { $script:GenRexTitleId }
+
+# Um argumento na regra do CommandLineToArgvW/CRT: aspas só quando precisa, barras
+# antes de aspas e no fim dobradas, aspas internas escapadas. Ex.: 'C:\Meus saves\'
+# vira "C:\Meus saves\\" (sem o escape, a barra final "comia" a aspa de fechamento).
+function ConvertTo-WinArgument([string] $Arg) {
+    if ($Arg -eq '') { return '""' }
+    if ($Arg -notmatch '[\s"]') { return $Arg }
+    $sb = [Text.StringBuilder]::new('"')
+    $slashes = 0
+    $bs = [char]92
+    foreach ($ch in $Arg.ToCharArray()) {
+        if ($ch -eq $bs) { $slashes++; continue }
+        if ($ch -eq [char]34) { [void]$sb.Append($bs, 2 * $slashes + 1).Append([char]34) }
+        else { [void]$sb.Append($bs, $slashes).Append($ch) }
+        $slashes = 0
+    }
+    [void]$sb.Append($bs, 2 * $slashes).Append([char]34)
+    $sb.ToString()
+}
+
+function Join-WinArguments([string[]] $List) { ($List | ForEach-Object { ConvertTo-WinArgument $_ }) -join ' ' }

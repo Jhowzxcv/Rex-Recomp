@@ -15,6 +15,7 @@
 #include <sstream>
 #include <string>
 #include <string_view>
+#include <thread>
 #include <vector>
 
 #include <rex/driver.h>
@@ -184,10 +185,14 @@ class ScriptInputDriver final : public rex::hid::IInputDriver {
           REXHID_WARN("script ao vivo: speed exige fator entre 0.05 e 4: {}", line);
           continue;
         }
-        rex::Clock::SetGuestTimeScalar(factor);
-        auto r = REX_SETTINGS().SetText("gpu.vblank_rate", std::format("{}", 60.0 * factor));
-        REXHID_INFO("script: speed {} (vblank {} Hz){}", factor, 60.0 * factor,
-                    r ? "" : " — vblank recusado: " + r.error().message);
+        // Fora do lock do InputSystem (estamos dentro de GetDeviceState): mudar
+        // configurações dispara callbacks que podem voltar ao sistema de entrada.
+        std::thread([factor] {
+          rex::Clock::SetGuestTimeScalar(factor);
+          auto r = REX_SETTINGS().SetText("gpu.vblank_rate", std::format("{}", 60.0 * factor));
+          REXHID_INFO("script: speed {} (vblank {} Hz){}", factor, 60.0 * factor,
+                      r ? "" : " — vblank recusado: " + r.error().message);
+        }).detach();
         continue;
       }
       if (verb == "mem") {
@@ -202,12 +207,14 @@ class ScriptInputDriver final : public rex::hid::IInputDriver {
         words >> name;
         std::getline(words, value);
         value.erase(0, value.find_first_not_of(' '));
-        auto r = REX_SETTINGS().SetText(name, value);
-        if (r) {
-          REXHID_INFO("script: set {} = {}", name, value);
-        } else {
-          REXHID_WARN("script: set {} = {} recusado: {}", name, value, r.error().message);
-        }
+        std::thread([name, value] {  // fora do lock do InputSystem (ver speed)
+          auto r = REX_SETTINGS().SetText(name, value);
+          if (r) {
+            REXHID_INFO("script: set {} = {}", name, value);
+          } else {
+            REXHID_WARN("script: set {} = {} recusado: {}", name, value, r.error().message);
+          }
+        }).detach();
         continue;
       }
       pad_lines += line;

@@ -33,6 +33,8 @@ $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot\lib\common.ps1"
 $Root = Get-GenRexRoot
 if (-not $Dest) { $Dest = Join-Path $Root 'assets' }
+# Absoluto desde já: o inventário recorta caminhos pelo comprimento de $Dest.
+$Dest = [IO.Path]::GetFullPath($Dest, (Get-Location).Path)
 $LogDir = Get-GenRexLogDir 'assets'
 $stamp = Get-GenRexStamp
 $report = [ordered]@{ started = (Get-Date).ToString('s'); source = $Source; dest = $Dest }
@@ -124,7 +126,7 @@ $files = Get-ChildItem -LiteralPath $Dest -Recurse -File | Where-Object { $_.Ful
 $csv = Join-Path $LogDir "files-$stamp.csv"
 $files | ForEach-Object {
     [pscustomobject]@{
-        path   = $_.FullName.Substring($Dest.TrimEnd('\').Length + 1).Replace('\', '/')
+        path   = [IO.Path]::GetRelativePath($Dest, $_.FullName).Replace('\', '/')
         size   = $_.Length
         sha256 = (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
     }

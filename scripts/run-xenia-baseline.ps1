@@ -50,7 +50,7 @@ $xArgs = @(
     "--log_file=$log", "--log_level=$LogLevel", '--flush_log=true', '--log_to_stdout=false',
     "--content_root=$content", "--cache_root=$cache", '--discord=false'
 ) + $Extra + @($Target)
-$argLine = ($xArgs | ForEach-Object { if ($_ -match '\s') { '"' + $_ + '"' } else { $_ } }) -join ' '
+$argLine = Join-WinArguments $xArgs
 
 Write-Host "xenia : $Xenia"
 Write-Host "alvo  : $Target"

@@ -55,6 +55,9 @@ static void TestErrors() {
   CHECK(!Parse("1 1 stick L 0 40000\n").error.empty());
   CHECK(!Parse("1 1 trigger R 300\n").error.empty());
   CHECK(!Parse("1 1 jump\n").error.empty());
+  CHECK(!Parse("nan 1 press A\n").error.empty());     // revisão do Codex: NaN/inf
+  CHECK(!Parse("1 inf press A\n").error.empty());
+  CHECK(!Parse("1e308 1e308 press A\n").error.empty());  // início + duração estoura
   auto r = Parse("1 1 press A\n2 1 voar\n");
   CHECK(!r.error.empty() && r.events.empty());     // erro descarta tudo
   CHECK(Parse("").events.empty() && Parse("").error.empty());

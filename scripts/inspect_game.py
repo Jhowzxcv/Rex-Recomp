@@ -220,19 +220,22 @@ def parse_xex(path: Path) -> dict:
         size, strtab_size, _name_count = struct.unpack_from(">III", data, off)
         end_of_header = min(len(data), off + size)
         strtab_off = off + 12
+        # Tabela limitada ao cabeçalho e ao arquivo: um XEX malformado com strtab_size
+        # enorme não pode fazer o laço andar além dos dados (revisão do Codex, 13/12).
+        strtab_end = min(strtab_off + strtab_size, end_of_header)
         names: list[str] = []
         p = strtab_off
-        while p < strtab_off + strtab_size:
-            s = cstr(data, p, strtab_off + strtab_size)
+        while p < strtab_end:
+            s = cstr(data, p, strtab_end)
             if s:
                 names.append(s)
                 p += len(s) + 1
-                while p < strtab_off + strtab_size and data[p] == 0:
+                while p < strtab_end and data[p] == 0:
                     p += 1
             else:
                 p += 1
         imports = []
-        p = strtab_off + strtab_size
+        p = strtab_end
         # XEXImportLibraryHeader repetido até o fim do cabeçalho
         while p + 0x28 <= end_of_header:
             lib_size = u32(data, p)

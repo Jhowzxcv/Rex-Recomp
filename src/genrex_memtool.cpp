@@ -60,6 +60,8 @@ std::vector<Freeze> g_freezes;
 // O "legível" do SDK é o estado do guest; a página do host pode estar protegida (vigiada,
 // sem acesso). Ler direto faria o handler do SDK parar o jogo (crash de 13/12 em
 // 0x44990000). Esta consulta olha a proteção real do host antes de cada acesso.
+// Limitação aceita (ferramenta só de teste): entre a consulta e o acesso outra thread
+// do jogo pode liberar/proteger a página — a janela é curta, mas não é zero.
 bool HostAccessible(const void* p, size_t n, bool write) {
   auto* cur = static_cast<const std::byte*>(p);
   const auto* end = cur + n;
@@ -112,7 +114,7 @@ bool ParseValue(const std::string& s, Type t, rex::u32& raw) {
   if (t == Type::kF32) {
     float f = 0;
     auto r = std::from_chars(s.data(), s.data() + s.size(), f);
-    if (r.ec != std::errc()) return false;
+    if (r.ec != std::errc() || r.ptr != s.data() + s.size() || !std::isfinite(f)) return false;
     raw = std::bit_cast<rex::u32>(f);
     return true;
   }
@@ -121,9 +123,17 @@ bool ParseValue(const std::string& s, Type t, rex::u32& raw) {
   std::string_view sv(s);
   if (sv.starts_with("0x")) { sv.remove_prefix(2); base = 16; }
   auto r = std::from_chars(sv.data(), sv.data() + sv.size(), v, base);
-  if (r.ec != std::errc()) return false;
+  const unsigned long long max = t == Type::kU8 ? 0xFFull : t == Type::kU16 ? 0xFFFFull : 0xFFFFFFFFull;
+  if (r.ec != std::errc() || r.ptr != sv.data() + sv.size() || v > max) return false;
   raw = static_cast<rex::u32>(v);
   return true;
+}
+
+// Número decimal sem exceção (std::stod lançaria dentro do driver de entrada e
+// derrubaria o jogo com uma entrada malformada).
+bool ParseDouble(const std::string& s, double& out) {
+  auto r = std::from_chars(s.data(), s.data() + s.size(), out);
+  return r.ec == std::errc() && r.ptr == s.data() + s.size() && std::isfinite(out);
 }
 
 std::string Show(rex::u32 raw, Type t) {
@@ -137,10 +147,14 @@ void ForEachValue(rex::kernel::GuestMemory& mem, Type t, F&& f) {
   for (auto [begin, end] : kRanges) {
     for (rex::u64 a = begin; a < end; a += kChunk) {
       auto span = mem.GetReadOnlySpan(static_cast<rex::u32>(a), kChunk);
-      if (!span || !HostAccessible(span->data(), kChunk, false)) continue;
+      if (!span) continue;
       const std::byte* p = span->data();
-      for (rex::u32 off = 0; off + step <= kChunk; off += step) {
-        f(static_cast<rex::u32>(a) + off, p + off);
+      // Por página de 4 KiB: um bloco parcialmente protegido no host não é descartado inteiro.
+      for (rex::u32 page = 0; page < kChunk; page += 0x1000) {
+        if (!HostAccessible(p + page, 0x1000, false)) continue;
+        for (rex::u32 off = page; off + step <= page + 0x1000; off += step) {
+          f(static_cast<rex::u32>(a) + off, p + off);
+        }
       }
     }
   }
@@ -182,7 +196,10 @@ void Command(std::string_view args) {
     rex::u32 value = 0;
     double lo = 0, hi = 0;
     if (cond == "eq" && !ParseValue(a, t, value)) { REXLOG_WARN("memtool: valor inválido '{}'", a); return; }
-    if (cond == "range") { lo = std::stod(b); hi = std::stod(c); }
+    if (cond == "range" && (!ParseDouble(b, lo) || !ParseDouble(c, hi) || lo > hi)) {
+      REXLOG_WARN("memtool: uso: scan <tipo> range <min> <max>");
+      return;
+    }
     g_candidates.clear();
     g_type = t;
     bool truncated = false;
@@ -199,29 +216,36 @@ void Command(std::string_view args) {
   if (verb == "next") {
     std::string cond, a, b;
     in >> cond >> a >> b;
+    if (cond.empty()) {
+      REXLOG_WARN("memtool: uso: next <eq|changed|unchanged|decreased|increased|range> [valor]");
+      return;
+    }
     rex::u32 value = 0;
     double lo = 0, hi = 0;
     if (cond == "eq" && !ParseValue(a, g_type, value)) { REXLOG_WARN("memtool: valor inválido '{}'", a); return; }
-    if (cond == "range") { lo = std::stod(a); hi = std::stod(b); }
+    if (cond == "range" && (!ParseDouble(a, lo) || !ParseDouble(b, hi) || lo > hi)) {
+      REXLOG_WARN("memtool: uso: next range <min> <max>");
+      return;
+    }
     // Candidatos estão em ordem de endereço: um span e uma consulta de proteção por
-    // bloco de 64 KiB (antes era um por candidato — minutos com milhões deles).
+    // página de 4 KiB (antes era um por candidato — minutos com milhões deles).
     std::vector<Candidate> kept;
     rex::u32 chunk_base = 1;  // valor impossível (não alinhado)
     const std::byte* chunk = nullptr;
     for (const auto& cd : g_candidates) {
-      const rex::u32 base = cd.address & ~(kChunk - 1);
+      const rex::u32 base = cd.address & ~0xFFFu;  // página de 4 KiB
       if (base != chunk_base) {
         chunk_base = base;
         chunk = nullptr;
-        auto span = mem->GetReadOnlySpan(base, kChunk);
-        if (span && HostAccessible(span->data(), kChunk, false)) chunk = span->data();
+        auto span = mem->GetReadOnlySpan(base, 0x1000);
+        if (span && HostAccessible(span->data(), 0x1000, false)) chunk = span->data();
       }
       if (!chunk) continue;
       const rex::u32 now = ReadRaw(chunk + (cd.address - base), g_type);
       if (Matches(now, cd.raw, g_type, cond, true, value, lo, hi)) kept.push_back({cd.address, now});
     }
     g_candidates = std::move(kept);
-    REXLOG_INFO("memtool: next {} -> {} candidatos", args.substr(5), g_candidates.size());
+    REXLOG_INFO("memtool: next {} -> {} candidatos", args.size() > 5 ? args.substr(5) : std::string_view(), g_candidates.size());
     return;
   }
 

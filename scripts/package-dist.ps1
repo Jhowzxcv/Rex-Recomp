@@ -23,8 +23,10 @@ $GameRoot = (Resolve-Path -LiteralPath $GameRoot).Path
 if (-not (Test-Path (Join-Path $GameRoot 'default.xex'))) { throw "default.xex não encontrado em $GameRoot" }
 
 $dst = Join-Path $Root 'dist\genrex'
-if (Test-Path $dst) { Remove-Item -Recurse -Force $dst }
 New-Item -ItemType Directory -Force -Path $dst | Out-Null
+# Atualiza só os binários: user/ (saves), cache/, logs/ e um genrex.toml editado
+# pelo jogador são preservados (antes a pasta inteira era apagada — perdia saves).
+Get-ChildItem $dst -File | Where-Object { $_.Extension -in '.exe', '.dll' } | Remove-Item -Force
 $files = Get-ChildItem $src -File | Where-Object { $_.Extension -in '.exe', '.dll' }
 $files | Copy-Item -Destination $dst
 # Pastas próprias da instalação: saves, cache e logs ficam ao lado do executável.
@@ -41,7 +43,12 @@ fullscreen = true
 drivers = "sdl3,xinput"
 mnk_mode = true
 "@
-Set-Content -LiteralPath (Join-Path $dst 'genrex.toml') -Value $cfg -Encoding utf8
+$cfgPath = Join-Path $dst 'genrex.toml'
+if (Test-Path $cfgPath) {
+    Write-Host "genrex.toml existente preservado (o padrão novo foi para genrex.toml.padrao)"
+    $cfgPath = Join-Path $dst 'genrex.toml.padrao'
+}
+Set-Content -LiteralPath $cfgPath -Value $cfg -Encoding utf8
 $bat = @"
 @echo off
 rem Generator Rex Recompiled - autor: Jhowzxcv (https://github.com/Jhowzxcv)

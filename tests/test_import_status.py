@@ -42,6 +42,7 @@ REX_EXPORT_NO_STOP_CHECK(__imp__KfReleaseSpinLock, rex::kernel::xboxkrnl::KfRele
 """,
     "src/kernel/xboxkrnl/xboxkrnl_rtl.cpp": """
 void __C_specific_handler_entry() {
+  // comentário antes do stub: com o regex antigo o corpo virava vazio (revisão do Codex)
   REX_KERNEL_STUB("__C_specific_handler");
 }
 REX_EXPORT(__imp____C_specific_handler, rex::kernel::xboxkrnl::__C_specific_handler_entry)

@@ -80,7 +80,10 @@ def sdk_status(sdk: Path) -> dict[str, dict]:
         for m in EXPORT_RE.finditer(t):
             fn = m["target"].split("::")[-1]
             body = bodies.get(fn, ("", f))[0]
-            code = re.sub(r"//.*|/\*.*?\*/", "", body, flags=re.S).strip()
+            # Blocos /* */ (podem ter várias linhas) e depois // até o fim da linha; com
+            # re.S num padrão só, "//.*" engolia o resto do corpo (revisão do Codex, 13/12).
+            code = re.sub(r"/\*.*?\*/", "", body, flags=re.S)
+            code = re.sub(r"//[^\r\n]*", "", code).strip()
             only_stub = bool(code) and STUB_ONLY_RE.fullmatch(code) is not None
             status[m["name"]] = {"sdk": "stub (só log)" if only_stub else "implementado", "file": rel}
     return status

@@ -50,7 +50,9 @@ $GameRoot = (Resolve-Path -LiteralPath $GameRoot).Path
 $stamp = Get-GenRexStamp
 $runDir = Join-Path (Get-GenRexLogDir 'run') "$stamp-$Config"
 New-Item -ItemType Directory -Force -Path $runDir | Out-Null
-$user = if ($Saves) { $Saves } else { Join-Path $Root 'saves\user' }
+# Caminho absoluto: o jogo roda com WorkingDirectory = raiz do repo, e um -Saves
+# relativo apontaria para outro lugar que a pasta criada aqui.
+$user = if ($Saves) { [IO.Path]::GetFullPath($Saves, (Get-Location).Path) } else { Join-Path $Root 'saves\user' }
 $cache = Join-Path $Root 'saves\cache'
 New-Item -ItemType Directory -Force -Path $user, $cache | Out-Null
 
@@ -83,7 +85,7 @@ Write-Host "run : $runDir"
 Write-Host "args: $($gameArgs -join ' ')"
 $t0 = Get-Date
 # Argumentos com espaço precisam de aspas na linha de comando do processo.
-$argLine = ($gameArgs | ForEach-Object { if ($_ -match '\s') { '"' + $_ + '"' } else { $_ } }) -join ' '
+$argLine = Join-WinArguments $gameArgs
 $p = Start-Process -FilePath $exe -ArgumentList $argLine -WorkingDirectory $Root -PassThru `
     -RedirectStandardOutput (Join-Path $runDir 'stdout.txt') -RedirectStandardError (Join-Path $runDir 'stderr.txt')
 $timedOut = $false
