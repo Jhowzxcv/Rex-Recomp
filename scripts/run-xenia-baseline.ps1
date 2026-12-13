@@ -96,11 +96,19 @@ if (Test-Path -LiteralPath $log) {
         Group-Object | Sort-Object Count -Descending | Select-Object Count, Name
     $errors = $lines | Where-Object { $_ -match '^!>' } | ForEach-Object { & $norm $_ } |
         Group-Object | Sort-Object Count -Descending | Select-Object Count, Name
+    # Tabela de importações do módulo: "   F 82000614 831782CC 04D (  77) !! Nome"
+    # — "!!" marca export que o Xenia não implementa (insumo da Fase 4).
+    $missing = @($lines | ForEach-Object { if ($_ -match '^\s+[FV] [0-9A-F]{8} [0-9A-F]{8} [0-9A-F]{3} \(\s*\d+\) !! (\S+)') { $Matches[1] } } | Sort-Object -Unique)
     $summary.lines = $lines.Count
     $summary.levels = $levels
+    $summary.imports_unimplemented_in_xenia = $missing
     $summary.unimplemented = @($unimpl | Select-Object -First 200 | ForEach-Object { "$($_.Count)x $($_.Name)" })
     $summary.errors = @($errors | Select-Object -First 200 | ForEach-Object { "$($_.Count)x $($_.Name)" })
+    $booted = [bool]($lines | Where-Object { $_ -match 'Setup: Initializing Memory' } | Select-Object -First 1)
+    $summary.emulator_started = $booted
     Write-Host "`nlog: $($lines.Count) linhas; níveis: $(($levels.GetEnumerator() | ForEach-Object { "$($_.Key)>=$($_.Value)" }) -join ' ')"
+    if (-not $booted) { Write-Host 'O emulador não iniciou (log parou antes de "Setup: Initializing Memory"; já ocorreu com a sessão do Windows bloqueada).' -ForegroundColor Yellow }
+    Write-Host "importações não implementadas no Xenia: $($missing.Count)"
     Write-Host "não implementado/stub (únicos): $(@($unimpl).Count); erros únicos: $(@($errors).Count)"
     $unimpl | Select-Object -First 15 | ForEach-Object { "  $($_.Count)x $($_.Name)" }
 } else {

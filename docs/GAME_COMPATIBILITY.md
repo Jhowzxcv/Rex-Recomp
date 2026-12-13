@@ -12,9 +12,9 @@ em `docs/KNOWN_ISSUES.md`).
 
 | Subsistema | Xenia Canary | Port | Evidência |
 |---|---|---|---|
-| Boot / logos | não testado | não testado | — |
-| Menu principal | não testado | não testado | — |
-| Vídeos / cutscenes | não testado | não testado | — |
+| Boot / logos | **ok** (logos Virtuos/Activision/CN, créditos de middleware; ~60 s até o título) | não testado | T-015 |
+| Menu principal | tela de título "Press START" ok; menu não testado | não testado | T-015 |
+| Vídeos / cutscenes | logos em Bink tocam | não testado | T-015 |
 | Áudio (música, SFX, voz) | não testado | não testado | — |
 | Controle XInput / vibração | não testado | não testado | — |
 | Saves / checkpoints | não testado | não testado | — |

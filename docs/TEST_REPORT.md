@@ -126,3 +126,25 @@ Só entra aqui o que foi executado, com data, comando e resultado real.
   `5C2E8DF3`, versão 0.0.0.2, entry `0x824499B8`), inventário SHA-256
   `logs/assets/files-20261213-134142.csv`. Saída 0.
 - `check-env.ps1`: pronto (código 0); só aviso de disco (38,6 GB livres).
+
+### T-015 Referência no Xenia Canary — boot até a tela de título (2026-12-13)
+- Xenia Canary `canary_experimental@29311ddcd`, D3D12 (RTX 4060 Ti), XAudio2,
+  `assets/default.xex`, saves/cache em `saves/xenia/`.
+- Sessões `20261213-134320` e `20261213-134517` (script, 90 e 150 s): o log
+  parou em "Host cache root", antes de "Setup: Initializing Memory" — o
+  emulador não chegou a iniciar. Ocorreu enquanto o proprietário estava
+  ausente (hipótese: sessão do Windows bloqueada/tela desligada; não
+  reproduzido de propósito).
+- Sessão `manual-20261213-153710` (mesmos argumentos, iniciada à mão) e
+  `20261213-153920` (script, 75 s): título "[415608AD v0.0.0.2] Generator Rex",
+  tela de créditos de middleware (Scaleform, Bink, FMOD, PhysX), logos em Bink
+  e tela "Press START to continue" (capturas no histórico da sessão). Log: 7
+  erros `Invalid upload range for GPU` (6 únicos), 3 avisos, nenhum crash.
+- Importações não implementadas no Xenia: 36 (28 XAM + 8 kernel), listadas em
+  `docs/REVERSE_ENGINEERING.md`. `run-xenia-baseline.ps1` agora extrai essa
+  lista (`imports_unimplemented_in_xenia`) e avisa quando o emulador não iniciou;
+  regex conferida no log da sessão `20261213-153920` (36 nomes).
+- Configuração do usuário do Xenia: mesmo SHA-256 antes e depois.
+- Não testado ainda: menu e gameplay (a entrada de teclado em segundo plano
+  foi bloqueada porque o proprietário estava digitando — não disputei o
+  teclado).

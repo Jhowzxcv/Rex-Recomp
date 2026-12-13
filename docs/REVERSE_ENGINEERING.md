@@ -81,8 +81,30 @@ contém a string `boot_sta...`).
 - **Áudio:** **FMOD Ex** — confirmado pelo formato (`.fsb` com assinatura
   `FSB4`); o XEX também liga XAUDIO2/XAPOBA/XWMAD/XMCORE do XDK (FMOD no 360
   sai por XAudio2). Codec das amostras (XMA/PCM/ADPCM) a ver.
-- **UI (Scaleform?):** desconhecido — verificar strings e bibliotecas
-  estáticas do XEX.
+- **UI:** **Autodesk Scaleform** — confirmado pela tela de créditos de
+  middleware do próprio jogo (Xenia, 13/12): "Uses Autodesk Scaleform ©2011",
+  Bink ©1997-2011, FMOD ©1994-2011, PhysX ©2002-2011. Tudo ligado
+  estaticamente no XEX (só as libs do XDK aparecem em STATIC_LIBRARIES).
+
+## Importações do XEX e estado no Xenia (log de 13/12, canary `29311ddcd`)
+
+- `xam.xex`: 129 funções, 28 não implementadas no Xenia; `xboxkrnl.exe`: 173,
+  8 não implementadas. Lista completa por sessão em
+  `logs/xenia/<sessão>/session.json` (`imports_unimplemented_in_xenia`).
+- Não implementadas (36): rede/Live — `NetDll_WSA{CancelOverlappedIO,
+  EventSelect,GetOverlappedResult,Recv,Send}`, `NetDll_XNet{Connect,
+  GetBroadcastVersionStatus,GetConnectStatus,InAddrToServer,QosGetListenStats,
+  QosLookup,ServerToInAddr,SetOpt,TsAddrToInAddr,UnregisterInAddr}`,
+  `NetDll_getpeername`; UIs da Live — `XamShow{FriendRequest,Friends,GameInvite,
+  GamerCardUIForXUID,MessageCompose,Messages,PlayerReview,Players,QuickChat,
+  VoiceMail}UI`; outras — `XamContentInstall`, `XamReadString`,
+  `MicDeviceRequest`, `RmcDeviceRequest`, `VdQuerySystemCommandBuffer`,
+  `VdSetSystemCommandBuffer`, `XexUnloadImageAndExitThread`, e **SEH**:
+  `RtlCaptureContext`, `RtlUnwind`, `__C_specific_handler`.
+- **Ponto de atenção para a Fase 3/4:** o jogo importa o tratamento de
+  exceções estruturado (`__C_specific_handler`, `RtlUnwind`). Se algum
+  `__try/__except` for exercitado em jogo, o código recompilado precisa
+  reproduzir o desvio para o handler — verificar o suporte do ReXGlue.
 
 ## Comportamento conhecido no Xenia (issue #1911, Xenia master `3f817fb24`, 2022)
 
