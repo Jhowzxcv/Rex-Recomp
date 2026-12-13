@@ -41,7 +41,13 @@ Providence* (Xbox 360), extraída a partir do **seu** disco.
    Esperado: `title_id` = `415608AD`, região, versão e SHA-256 de todos os
    arquivos, que vou registrar em `docs/REVERSE_ENGINEERING.md`.
 
-## B-002 — Visual Studio 2026 Build Tools (ABERTO, 2026-12-13)
+## B-002 — Visual Studio 2026 Build Tools (FECHADO, 2026-12-13)
+
+**Resolução:** o proprietário aceitou UAC e licença; VS Build Tools 18.13
+instalado (código 0). `check-env.ps1`: `[ok]` em VS 2026 + MSVC x64,
+Clang 22.1.3 e Windows SDK 10.0.26100.0. A 1ª tentativa saiu com código 87
+porque o script passava `--norestart` sem `--quiet`/`--passive` — corrigido
+no commit `5816a6b`. Texto original abaixo, para referência.
 
 **Situação:** não há Visual Studio, MSVC, Windows SDK nem Clang na máquina.
 O ReXGlue exige o ambiente MSVC do VS 2026 + Clang ≥ 22. O instalador da

@@ -3,14 +3,17 @@
 ## Estado atual (topo sempre atualizado)
 
 - **Fase:** 0 — Preflight, quase concluída.
-- **Bloqueios:** B-001 (arquivos do jogo) e B-002 (VS 2026 Build Tools),
-  ambos dependem do proprietário — ver `docs/BLOCKERS.md`.
-- **Próximo passo assim que B-002 sair:** compilar e instalar o SDK
-  (`cmake --preset win-amd64` + `--target install` no submódulo, dentro do
-  Developer PowerShell), conferir `rexglue --version`, rodar os testes do SDK.
-- **Próximo passo assim que B-001 sair:** `inspect_game.py` nos arquivos,
-  registrar Title/Media ID e hashes, baseline no Xenia (Fase 1), análise
-  binária (Fase 2), `rexglue init` (Fase 3).
+- **B-002 fechado** (VS 18.13 + Clang 22.1.3 + Windows SDK 26100).
+- **ReXGlue SDK 0.14.0 compilado e instalado** (Release/Debug/RelWithDebInfo,
+  0 erros); testes do SDK 2738/2740 — as 2 falhas são do ambiente (2
+  controles de Xbox 360 conectados), ver T-008. Toolchain pronto para a Fase 3.
+- **B-001 em andamento:** o proprietário está baixando um pacote do jogo
+  (RAR com senha, cópia de varejo "", ) para
+  `C:\GenRexGame\`.  Antes de qualquer uso:
+  `scripts/scan-game-archive.ps1` (Defender + inspeção) e
+  `inspect_game.py` contra o dump verificado do Redump (disc 56124).
+- **Depois:** registrar Title/Media ID e hashes, baseline no Xenia (Fase 1),
+  análise binária (Fase 2), `rexglue init` (Fase 3).
 
 ## Diário
 
@@ -30,3 +33,16 @@
 - Agentes: AR-001 (Antigravity, pesquisa) e AR-002 (Codex, auditoria do SDK)
   concluídos, revisados e incorporados (`docs/AGENT_REPORTS.md`).
 - Documentos de acompanhamento, `CLAUDE.md` e `AGENTS.md` criados.
+- VS Build Tools: 1ª tentativa saiu com 87 (`--norestart` sem `--quiet`);
+  corrigido, reinstalado com sucesso — 18.13, Clang 22.1.3. `check-env`
+  só reprova `assets/default.xex` (esperado).
+- Ferramentas de verificação do jogo: 7-Zip 26.06 portátil,
+  `scan-game-archive.ps1` (autoteste com 4 pacotes sintéticos: 1 aprovado,
+  3 reprovados como esperado), `inspect_game.py` com SHA-1/CRC32 e
+  comparação com o Redump (5/5 testes). Redump confirmou serial AV-2221 e
+  XGD2. Commit `5816a6b`.
+- SDK: `scripts/build-sdk.ps1` (Developer Shell x64 + CMake/Ninja fixados +
+  Clang do VS). Três configurações instaladas, `rexglue --version` = 0.14.0.
+  Testes do SDK: 2738/2740 (T-008).
+- Download do jogo  parado em ~1,1 GB de 3,55 GB por volta das 05:40;
+  avisado o proprietário.

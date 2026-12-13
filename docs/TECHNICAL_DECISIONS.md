@@ -36,9 +36,18 @@ quando houver evidência do binário.
   componente Clang do VS). O SDK exige Clang **≥ 22** no Windows
   (`CMakeLists.txt:114-125`) e usa `clang`/`clang++` (driver GNU, ABI MSVC) com
   `-march=x86-64-v2` e C++23 (`CMakePresets.json`).
-- Se o Clang do VS for < 22: LLVM oficial **23.1.7** portátil
+- **Instalado (2026-12-13):** VS Build Tools 18.13 (catálogo 18.13.12503.80)
+  em `C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools`, com
+  **Clang 22.1.3** (`VC\Tools\Llvm\x64\bin`) e Windows SDK 10.0.26100.0.
+  Atende o mínimo do SDK; é o compilador do projeto.
+- Plano B, não usado: LLVM oficial **23.1.7** portátil
   (`clang+llvm-23.1.7-x86_64-pc-windows-msvc.tar.xz`, sha256
-  `3e54d03209f260e806a303304766ce1c8451b931f846fbfb94938416c632eac0`).
+  `3e54d03209f260e806a303304766ce1c8451b931f846fbfb94938416c632eac0`),
+  disponível como `setup-toolchain.ps1 -Only llvm`.
+- 7-Zip **26.06** portátil (`tools/7zip`, fonte `github.com/ip7z/7zip`, ligada
+  pelo 7-zip.org) para abrir pacotes do jogo; sem instalação no sistema.
+- Build do SDK: `scripts/build-sdk.ps1` (procedimento oficial do SDK, uma
+  configuração por vez, logs em `logs/build/`).
 - Ghidra **12.2** + XEXLoaderWV **12.2** para a Fase 2 (JDK 23 já instalado).
 - Adiados até serem necessários: RenderDoc/PIX (Fase 5), WinDbg (Fase 4).
 
