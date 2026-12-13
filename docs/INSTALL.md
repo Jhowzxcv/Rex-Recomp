@@ -43,9 +43,13 @@ Se o pacote do jogo vier compactado de terceiros, passe-o antes por
 - **Pacote:** `dist/genrex/jogar.bat` — saves em `dist/genrex/user/`, logs em
   `dist/genrex/logs/`, configuração em `dist/genrex/genrex.toml`.
 
-Controles: controle de Xbox 360/One (SDL3 + XInput, vibração). Teclado: WASD
-analógico esquerdo, setas analógico direito, `;`/Espaço A, `'`/Backspace B, L X,
-P Y, X/Enter START, Z/Tab BACK, Q/E gatilhos, 1/3 ombros.
+Controles: controle de Xbox 360/One (SDL3 + XInput, vibração). Teclado como
+controle (`hid.mnk_mode`, ligado pelos lançadores do projeto; com um controle
+conectado, os dois se somam): WASD analógico esquerdo, setas analógico direito,
+`;`/Espaço A, `'`/Backspace B, L X, P Y, X/Enter START, Z/Tab BACK, Q/E e I/O
+gatilhos, 1/3 ombros, F/K clique dos analógicos, Shift+setas direcional (teclas
+padrão do SDK, mudam em F4). O mapeamento de teclado ainda não foi testado à mão
+neste port — os testes automáticos usam o controle virtual.
 
 Teclas do runtime: **F3** sobreposição de debug, **F4** configurações (resolução,
 vsync, áudio, controles), **F7** conquistas, **`** console.

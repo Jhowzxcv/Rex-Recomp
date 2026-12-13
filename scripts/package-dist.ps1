@@ -39,6 +39,7 @@ fullscreen = true
 
 [hid]
 drivers = "sdl3,xinput"
+mnk_mode = true
 "@
 Set-Content -LiteralPath (Join-Path $dst 'genrex.toml') -Value $cfg -Encoding utf8
 $bat = @"

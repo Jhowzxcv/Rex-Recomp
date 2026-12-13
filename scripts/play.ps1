@@ -17,7 +17,9 @@ param([switch] $Windowed)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 $config = if (Test-Path (Join-Path $root 'out\build\win-amd64\Release\genrex.exe')) { 'Release' } else { 'RelWithDebInfo' }
-$runArgs = @{ Config = $config; RealPads = $true }
+# Teclado como controle (hid.mnk_mode; o SDK o deixa desligado). Com um controle
+# conectado, os dois se somam no usuário 0.
+$runArgs = @{ Config = $config; RealPads = $true; Extra = @('--hid.mnk_mode=true') }
 if (-not $Windowed) { $runArgs.Fullscreen = $true }
 & (Join-Path $PSScriptRoot 'run-game.ps1') @runArgs
 exit $LASTEXITCODE
