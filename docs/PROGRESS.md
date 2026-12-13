@@ -3,18 +3,16 @@
 ## Estado atual (topo sempre atualizado)
 
 - **O port roda nativamente** em Debug, RelWithDebInfo e Release: boot, logos e
-  cutscenes em Bink, menu, New Game/Continue, gameplay da 1ª fase, morte e
-  checkpoint, saves que sobrevivem entre sessões, conquistas, áudio (medido,
-  T-018) e ritmo estável de 60 leituras de controle/s (T-020). Nenhum stub do
-  SDK acionado até aqui.
-- **Para jogar:** `jogar.bat` (tela cheia, controle físico; resumo de crash e
-  erros em `logs/run/<data>/run.json`).
-- **Testes sem teclado:** controle virtual por roteiro ou ao vivo
-  (`scripts/pad.ps1`), câmera lenta (`speed`), ferramenta de memória (`mem`) —
-  `docs/TESTING.md`.
-- **Próximo:** campanha inteira (7 missões + hubs): o proprietário jogando com
-  controle é o caminho mais rápido; em paralelo, achar a vida real para um modo
-  de teste sem morte e cobrir as fases por roteiro.
+  cutscenes em Bink, menu (New Game, Continue, Options com Game/Sound/Controls
+  Layout, Credits), gameplay da 1ª fase (queda livre e Boogie Pack), dano,
+  morte e checkpoint, saves entre sessões, conquistas, áudio medido, 60
+  leituras de controle/s. 27 execuções sem crash do jogo e sem nenhuma chamada
+  não implementada do SDK (T-017 a T-021).
+- **Para jogar:** `jogar.bat` (ou `dist/genrex/jogar.bat`), guia em
+  `docs/INSTALL.md`, roteiro de campanha em `docs/PLAYTEST.md`.
+- **Revisão independente** do Codex feita e corrigida (AR-003).
+- **Falta:** a campanha inteira (7 missões + hubs) — jogar com controle é o
+  caminho; teste de resistência longo em andamento.
 
 ## Diário
 
