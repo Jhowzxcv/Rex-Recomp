@@ -106,6 +106,25 @@ class InspectXexTest(unittest.TestCase):
             r = ig.probe_disc_image(p)
         self.assertEqual(r["gdfx"]["layout"], "XGD2")
 
+    def test_file_hashes_known_vector(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "abc.bin"
+            p.write_bytes(b"abc")
+            h = ig.file_hashes(p)
+        self.assertEqual(h["crc32"], "352441c2")
+        self.assertEqual(h["md5"], "900150983cd24fb0d6963f7d28e17f72")
+        self.assertEqual(h["sha1"], "a9993e364706816aba3e25717850c26c9cd0d89d")
+        self.assertEqual(h["size"], 3)
+
+    def test_compare_redump(self):
+        ref = ig.REDUMP_REFERENCE
+        same = {k: ref[k] for k in ("size", "crc32", "md5", "sha1")}
+        self.assertTrue(ig.compare_redump(same)["verdict"].startswith("idêntica"))
+        trimmed = dict(same, size=ref["size"] - 1, md5="0" * 32)
+        self.assertIn("tamanho diferente", ig.compare_redump(trimmed)["verdict"])
+        tampered = dict(same, sha1="0" * 40)
+        self.assertIn("HASH DIFERENTE", ig.compare_redump(tampered)["verdict"])
+
 
 if __name__ == "__main__":
     unittest.main()

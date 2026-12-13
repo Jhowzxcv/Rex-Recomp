@@ -32,16 +32,17 @@ if ($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Subject -notmatch 'O=Micr
 }
 Write-Host "Assinatura OK: $($sig.SignerCertificate.Subject)"
 
-$args = @(
+# Sem --norestart: ele exige --quiet ou --passive (o setup.exe sai com 87 se
+# vier sozinho), e aqui o instalador é interativo de propósito.
+$vsArgs = @(
     '--add', 'Microsoft.VisualStudio.Workload.VCTools',
     '--add', 'Microsoft.VisualStudio.Component.VC.Tools.x86.x64',
     '--add', 'Microsoft.VisualStudio.Component.VC.Llvm.Clang',
     '--add', 'Microsoft.VisualStudio.Component.VC.Llvm.ClangToolset',
     '--add', 'Microsoft.VisualStudio.Component.Windows11SDK.26100',
     '--includeRecommended',
-    '--norestart',
     '--wait'
 )
 Write-Host 'Abrindo o instalador (confirme a licença e o UAC na tela)...'
-$p = Start-Process -FilePath $Dest -ArgumentList $args -PassThru -Wait
+$p = Start-Process -FilePath $Dest -ArgumentList $vsArgs -PassThru -Wait
 Write-Host "Instalador terminou com código $($p.ExitCode) (0 = ok, 3010 = ok mas pede reinício)."

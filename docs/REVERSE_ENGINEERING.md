@@ -14,9 +14,31 @@ evidência verificada por mim (fonte primária ou leitura do próprio arquivo).
 | GUID do Marketplace | `66acd000-77fe-1000-9115-d802415608ad` | **confirmado** — link na mesma issue |
 | Media ID | desconhecido | ler do `default.xex` (`inspect_game.py`) |
 | Versão do executável / XDK | desconhecido | idem (execution info + static libraries) |
-| Discos | 1 (provável) | Antigravity — não verificado |
-| Formato | XGD2 (provável) | Antigravity — não verificado |
+| Discos | 1 | **confirmado** — Redump (ver abaixo) |
+| Formato | XGD2, DVD-9, layerbreak 1913760 | **confirmado** — Redump |
+| Serial / região | AV-2221, USA + Europe; idiomas en/fr/de/it/es | **confirmado** — Redump |
 | Title updates / DLC | TU desconhecido; sem DLC (Antigravity) | verificar |
+
+## Referência Redump (dump verificado do disco original)
+
+Fonte: <http://redump.org/disc/56124/> (status "2 and more dumps from
+original media [!]", última modificação 2025-11-29), lida em 2026-12-13.
+É a referência para provar que uma imagem é idêntica ao disco de fábrica.
+
+| Campo | Valor |
+|---|---|
+| XeMID | `AV222101W02X11` |
+| DMI | `6ADEB72F`, `A0DF5A9E` |
+| PFI | `40DCB18F` |
+| SS | `D5766457`, `4FAB7D16` |
+| Faixa 1 — setores | 3827488 |
+| Faixa 1 — tamanho | 7838695424 bytes |
+| CRC-32 | `3b085625` |
+| MD5 | `303315dadb9d008255edfbb58050d6b3` |
+| SHA-1 | `e40c236451e0bc4ea7d01a26a21c8f7fc385366b` |
+
+Uma ISO "xiso" (só a partição do jogo, aparada) não bate com esses hashes
+mesmo sendo íntegra; nesse caso a prova é o XEX (ver procedimentos).
 
 ## Tecnologia (hipóteses a confirmar na Fase 2)
 

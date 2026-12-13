@@ -25,6 +25,7 @@ import json
 import os
 import struct
 import sys
+import zlib
 from pathlib import Path
 
 # Chaves dos cabeçalhos opcionais do XEX2
@@ -77,13 +78,44 @@ def cstr(b: bytes, off: int, limit: int | None = None) -> str:
     return b[off:end].decode("ascii", errors="replace")
 
 
+# Dump verificado do disco de fábrica (http://redump.org/disc/56124/,
+# "2 and more dumps from original media", lido em 2026-12-13).
+REDUMP_REFERENCE = {
+    "redump_id": 56124,
+    "title": "Generator Rex: Agent of Providence (USA, Europe)",
+    "serial": "AV-2221",
+    "size": 7838695424,
+    "crc32": "3b085625",
+    "md5": "303315dadb9d008255edfbb58050d6b3",
+    "sha1": "e40c236451e0bc4ea7d01a26a21c8f7fc385366b",
+}
+
+
 def file_hashes(path: Path) -> dict:
-    sha256, md5 = hashlib.sha256(), hashlib.md5()
+    sha256, sha1, md5 = hashlib.sha256(), hashlib.sha1(), hashlib.md5()
+    crc = 0
     with path.open("rb") as f:
         for chunk in iter(lambda: f.read(1 << 20), b""):
             sha256.update(chunk)
+            sha1.update(chunk)
             md5.update(chunk)
-    return {"sha256": sha256.hexdigest(), "md5": md5.hexdigest(), "size": path.stat().st_size}
+            crc = zlib.crc32(chunk, crc)
+    return {"sha256": sha256.hexdigest(), "sha1": sha1.hexdigest(), "md5": md5.hexdigest(),
+            "crc32": f"{crc & 0xFFFFFFFF:08x}", "size": path.stat().st_size}
+
+
+def compare_redump(hashes: dict) -> dict:
+    """Compara uma imagem de disco inteira com o dump verificado do Redump."""
+    ref = REDUMP_REFERENCE
+    fields = ("size", "crc32", "md5", "sha1")
+    matches = {k: hashes.get(k) == ref[k] for k in fields}
+    if all(matches.values()):
+        verdict = "idêntica ao disco original (Redump verificado)"
+    elif hashes.get("size") != ref["size"]:
+        verdict = "tamanho diferente do Redump (xiso aparada, outro formato ou modificada) — validar pelo XEX"
+    else:
+        verdict = "MESMO TAMANHO MAS HASH DIFERENTE — imagem alterada ou corrompida"
+    return {"reference": ref, "matches": matches, "verdict": verdict}
 
 
 def parse_xex(path: Path) -> dict:
@@ -282,6 +314,7 @@ def main() -> int:
         out["disc_image"] = probe_disc_image(target)
         if not args.no_hash:
             out["disc_image"]["hashes"] = file_hashes(target)
+            out["disc_image"]["redump"] = compare_redump(out["disc_image"]["hashes"])
 
     text = json.dumps(out, indent=2, ensure_ascii=False)
     if args.json:

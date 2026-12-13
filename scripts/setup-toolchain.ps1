@@ -4,7 +4,8 @@
   SHA-256 fixados. Não precisa de administrador e não altera o sistema.
 
 .DESCRIPTION
-  Instala: CMake, Ninja, Ghidra e a extensão XEXLoaderWV.
+  Instala: CMake, Ninja, Ghidra, a extensão XEXLoaderWV e o 7-Zip. O LLVM 23.1.7
+  portátil (~900 MB) só entra com -Only llvm (plano B do D-003).
   NÃO instala o Visual Studio 2026 Build Tools (MSVC + Windows SDK + Clang 22+):
   esse exige aceitar a licença da Microsoft e elevação (UAC) — ver
   docs/BLOCKERS.md e scripts/install-vs-buildtools.ps1.
@@ -13,7 +14,7 @@
   Um hash divergente aborta a instalação e apaga o download.
 
 .PARAMETER Only
-  Lista opcional de componentes (cmake, ninja, ghidra, xexloader).
+  Lista opcional de componentes (cmake, ninja, ghidra, xexloader, 7zr, 7zip, llvm).
 #>
 [CmdletBinding()]
 param(
@@ -55,6 +56,31 @@ $Components = [ordered]@{
         Strip  = $false
         KeepZip = $true
     }
+    # 7-Zip 26.06 (fonte: 7-zip.org/download.html aponta para github.com/ip7z/7zip).
+    # O 7zr.exe só lê .7z; serve para abrir o instalador, que traz 7z.exe + 7z.dll
+    # (este lê RAR, inclusive RAR5 com senha). Nada é instalado no sistema.
+    '7zr' = @{
+        Url    = 'https://github.com/ip7z/7zip/releases/download/26.06/7zr.exe'
+        Sha256 = 'e80db2dad715a6c5adabe292d31ed54e11f4e9b99ca349827b50573b175891bc'
+        Dest   = '7zr'            # tools/7zr/7zr.exe
+        Strip  = $false
+        KeepZip = $true
+    }
+    '7zip' = @{
+        Url    = 'https://github.com/ip7z/7zip/releases/download/26.06/7z2606-x64.exe'
+        Sha256 = '9b697f65ecc2d9b0152f5ee96d72dde522a7827690349d9307935dacf40f42ec'
+        Dest   = '7zip'           # tools/7zip/7z.exe
+        Strip  = $false
+        Via7zr = $true
+    }
+    # Só com -Only llvm: é o plano B do D-003, para quando o Clang do VS for < 22.
+    llvm = @{
+        Url    = 'https://github.com/llvm/llvm-project/releases/download/llvmorg-23.1.7/clang%2Bllvm-23.1.7-x86_64-pc-windows-msvc.tar.xz'
+        Sha256 = '3e54d03209f260e806a303304766ce1c8451b931f846fbfb94938416c632eac0'
+        Dest   = 'llvm'           # tools/llvm/bin/clang++.exe
+        Strip  = $true
+        OptIn  = $true
+    }
 }
 
 function Get-Verified([string] $Url, [string] $Sha256) {
@@ -77,6 +103,7 @@ function Get-Verified([string] $Url, [string] $Sha256) {
 foreach ($name in $Components.Keys) {
     if ($Only -and ($Only -notcontains $name)) { continue }
     $c = $Components[$name]
+    if ($c.OptIn -and -not $Only) { continue }
     $dest = Join-Path $Tools $c.Dest
     $stamp = Join-Path $dest '.installed-sha256'
     if ((Test-Path $stamp) -and ((Get-Content $stamp -Raw).Trim() -eq $c.Sha256)) {
@@ -92,7 +119,17 @@ foreach ($name in $Components.Keys) {
     } else {
         $tmp = Join-Path $Cache "_x_$name"
         if (Test-Path $tmp) { Remove-Item -Recurse -Force $tmp }
-        Expand-Archive -Path $zip -DestinationPath $tmp -Force
+        if ($c.Via7zr) {
+            New-Item -ItemType Directory -Force -Path $tmp | Out-Null
+            & (Join-Path $Tools '7zr\7zr.exe') x $zip "-o$tmp" -y | Out-Null
+            if ($LASTEXITCODE -ne 0) { throw "7zr falhou ($LASTEXITCODE) em $zip" }
+        } elseif ($zip -like '*.tar.*') {
+            New-Item -ItemType Directory -Force -Path $tmp | Out-Null
+            & "$env:SystemRoot\System32\tar.exe" -xf $zip -C $tmp
+            if ($LASTEXITCODE -ne 0) { throw "tar falhou ($LASTEXITCODE) em $zip" }
+        } else {
+            Expand-Archive -Path $zip -DestinationPath $tmp -Force
+        }
         $src = $tmp
         if ($c.Strip) {
             $dirs = @(Get-ChildItem $tmp -Directory)
@@ -108,3 +145,6 @@ foreach ($name in $Components.Keys) {
 Write-Host ''
 Write-Host 'Para usar nesta sessão:'
 Write-Host "  `$env:PATH = '$Tools\cmake\bin;$Tools\ninja;' + `$env:PATH"
+if (Test-Path (Join-Path $Tools 'llvm\bin\clang++.exe')) {
+    Write-Host "  `$env:PATH = '$Tools\llvm\bin;' + `$env:PATH   # depois do VsDevShell, para o clang 23 vencer o do VS"
+}
