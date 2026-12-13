@@ -114,7 +114,7 @@ Só entra aqui o que foi executado, com data, comando e resultado real.
   fora de função → nenhum; nada é escrito sem `--apply-ghidra`). Python: **12/12**.
 
 ### T-014 Verificação e preparação da cópia do jogo (2026-12-13)
-- `scan-game-archive.ps1` no RAR do pacote (SHA-256 `(omitido)`),
+- `scan-game-archive.ps1` no pacote compactado do jogo,
   Defender 1.465.80.0: pacote sem ameaças; listagem sem caminho perigoso,
   link ou extensão dupla; `7z t` "Everything is Ok" (181 arquivos,
   3.922.301.113 bytes); extração isolada em `C:\GenRexGame\extract`;

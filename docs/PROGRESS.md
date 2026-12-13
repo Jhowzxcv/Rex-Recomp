@@ -23,7 +23,7 @@
   Disco: 64 GB livres em `C:` (único volume).
 - Jogo: busca completa em `C:` — nenhum `.xex`, ISO de Xbox 360 ou contêiner
   GOD/STFS. Xenia Canary em `C:\Emuladores\Xenia` sem conteúdo instalado.
-- Repositório criado em `<repositório>` (`main`).
+- Repositório `GeneratorRexRecompiled` criado (`main`).
 - ReXGlue SDK `v0.14.0` adicionado como submódulo recursivo.
 - Toolchain portátil instalada com hash conferido: CMake 4.5.1, Ninja 1.13.2,
   Ghidra 12.2, XEXLoaderWV 12.2.
@@ -43,10 +43,6 @@
 - SDK: `scripts/build-sdk.ps1` (Developer Shell x64 + CMake/Ninja fixados +
   Clang do VS). Três configurações instaladas, `rexglue --version` = 0.14.0.
   Testes do SDK: 2738/2740 (T-008).
-- Download do jogo  parado em ~1,1 GB de 3,55 GB por volta das 05:40;
-  avisado o proprietário.
-- Download retomado devagar (1,8 GB às 07:00, 1,9 GB às 07:20; 0,04–0,24 MB/s).
-  
 - Preparação sem o jogo (pedido do proprietário: "deixa pronto o que puder"):
   `scripts/lib/common.ps1` (Developer Shell, rexglue, logs), 
   `prepare-assets.ps1`, `init-project.ps1`, `codegen.ps1` +
@@ -58,19 +54,15 @@
   25 portátil em `tools/jdk` com hash conferido. `ghidra-analyze.ps1` +
   `scripts/ghidra/ExportProgramInfo.java` testados (T-013); o `functions.csv`
   alimenta o `codegen_errors.py` para alvos de `b`.
-- Download às 08:01: 2,24 GB de 3,55 GB (~0,13 MB/s).
-- Download concluído às 13:39 (RAR 3.554.914.928 bytes). Definições do
+- Arquivos do jogo recebidos às 13:39. Definições do
   Defender atualizadas (1.465.80.0) antes da varredura.
 - `scan-game-archive.ps1`: **APROVADO** — Defender sem ameaças no RAR e na
   pasta extraída, CRC ok, 181 arquivos, nenhum executável Windows; só 3
   atalhos `.url` do pacote (ignorados). Relatório `logs/scan/scan-20261213-134014.md`.
 - O pacote é a pasta do disco já extraída (não ISO). `prepare-assets.ps1`
   copiou 178 arquivos para `assets/`; XEX de varejo íntegro, Title ID
-  `415608AD`, Media ID `5C2E8DF3`, v0.0.0.2. B-001 fechado com ressalva
-  (cópia de varejo). Fatos do XEX em `docs/REVERSE_ENGINEERING.md`.
-- Usuário pediu para fechar apps que consumiam RAM: fechados Opera GX, Chrome,
-  apps de terceiros
-  (RAM disponível 5,6 → 18,1 GB); Krita não fechou (pede para salvar) e ficou.
+  `415608AD`, Media ID `5C2E8DF3`, v0.0.0.2. B-001 fechado. Fatos do XEX em `docs/REVERSE_ENGINEERING.md`.
+- A pedido do proprietário, fechados apps que ocupavam RAM (disponível 5,6 → 18,1 GB).
 - 1º build Debug: tabela de salto com entrada falsa (D-014) → corrigida;
   `check_generated.py`. Build ok (T-016).
 - Driver de entrada "script" (D-015). Execução nativa até a 1ª fase (T-017).

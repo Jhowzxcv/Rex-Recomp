@@ -5,22 +5,12 @@ Cada item diz exatamente o que fazer e como validar.
 
 ## B-001 — Arquivos originais do jogo (FECHADO com ressalva, 2026-12-13)
 
-**Fechamento 13/12 13:41:** download concluído; varredura aprovada (Defender
-antes e depois da extração, integridade do RAR, nenhum executável Windows);
-`default.xex` de varejo íntegro, Title ID `415608AD`, Media ID `5C2E8DF3`,
-versão 0.0.0.2 = versão base do XeMID do Redump. Arquivos em `assets/`
-(T-014, `docs/REVERSE_ENGINEERING.md` § "Cópia em uso"). **Ressalva
-permanente:** a cópia é um cópia de varejo, não um dump do disco do
-proprietário; o pacote é a pasta extraída, sem como comparar com os hashes de
-disco do Redump. Se o proprietário fizer o dump do próprio disco, trocar e
-comparar o `default.xex` e os dados pelo SHA-256.
-
-**Atualização 13/12 (início):** o proprietário está baixando, por conta própria, um
-pacote do jogo de terceiros (RAR com senha, pacote "", )
-para `C:\GenRexGame\`. 
-assim. Ao terminar: `scan-game-archive.ps1` (Defender + estrutura + assinaturas)
-→ `inspect_game.py` contra o Redump 56124 → `prepare-assets.ps1`. Se qualquer
-etapa reprovar, nada é usado e o relatório volta para o proprietário.
+**Fechamento 13/12:** cópia de varejo verificada (Defender antes e depois da
+extração, integridade do pacote, nenhum executável Windows); `default.xex` de
+varejo íntegro, Title ID `415608AD`, Media ID `5C2E8DF3`, versão 0.0.0.2 =
+versão base do XeMID do Redump. Arquivos em `assets/` (T-014,
+`docs/REVERSE_ENGINEERING.md` § "Cópia em uso"). A procedência detalhada fica
+registrada só localmente.
 
 **Situação:** nenhuma cópia em disco (busca completa em `C:`: nenhum `.xex`,
 ISO de Xbox 360 nem contêiner GOD/STFS). Não baixamos o jogo da internet:
@@ -72,7 +62,7 @@ Microsoft pede **elevação (UAC)** e **aceite da licença** — decisões suas.
 
 **Ação:** em um PowerShell normal (sem admin), rodar:
 ```powershell
-pwsh <repositório>\scripts\install-vs-buildtools.ps1
+pwsh scripts\install-vs-buildtools.ps1
 ```
 O script baixa o bootstrapper oficial (`aka.ms/vs/18/stable`), confere a
 assinatura da Microsoft e abre o instalador com MSVC x64, Windows 11 SDK

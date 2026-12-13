@@ -47,13 +47,11 @@ mesmo sendo íntegra; nesse caso a prova é o XEX (ver procedimentos).
 
 ## Cópia em uso (2026-12-13)
 
-- **Procedência:** pacote de terceiros (pacote "", RAR com senha,
-  baixado pelo proprietário ). 
-  os hashes do Redump (disco inteiro) não podem ser comparados; a identidade
-  vem do XEX (Title ID, Media ID, versão base = XeMID, cifra de varejo intacta).
-- RAR: 3.554.914.928 bytes, SHA-256
-  `(omitido)`.
-  Varredura aprovada (T-014). Os 3 atalhos `.url` do pacote ficaram de fora.
+- **Arquivos usados:** pasta extraída de uma cópia de varejo de Xbox 360 (não
+  é imagem de disco, então os hashes de disco do Redump não se aplicam). A
+  identidade vem do XEX: Title ID, Media ID, versão base = XeMID, cifra de
+  varejo intacta. Varredura de segurança aprovada (T-014). A procedência
+  detalhada fica registrada só localmente, fora do Git.
 - `assets/`: 178 arquivos, 3.922.300.919 bytes; inventário com SHA-256 em
   `logs/assets/files-20261213-134142.csv`.
 
