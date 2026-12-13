@@ -1,0 +1,77 @@
+# =====================================================================
+# Generator Rex Recompiled — nunca versionar material proprietário.
+# Arquivos do jogo, XEX, imagens de disco, assets e código gerado a partir
+# do executável original ficam SÓ nesta máquina.
+# =====================================================================
+
+# Arquivos originais do jogo (fornecidos pelo proprietário)
+/assets/*
+!/assets/README.md
+*.xex
+*.iso
+*.xiso
+*.god
+*.stfs
+*.xcp
+*.xzp
+*.xpr
+*.bik
+*.xma
+*.xwb
+*.xsb
+*.xgs
+Data0000
+Data00[0-9][0-9]
+
+# Código gerado pelo codegen do ReXGlue (derivado do executável original)
+/generated/
+codegen.stamp
+codegen.build.stamp
+
+# Build e saída
+/build/
+/out/
+/dist/*
+!/dist/README.md
+*.pdb
+*.ilk
+*.obj
+*.lib
+*.exp
+
+# Logs brutos (podem conter endereços/dados do jogo). Relatórios revisados vão em docs/.
+/logs/*
+!/logs/README.md
+
+# Ferramentas baixadas por scripts/setup-toolchain.ps1
+/tools/*
+!/tools/README.md
+
+# Clones de projetos de referência (só leitura, fora do código principal)
+/references/*
+!/references/README.md
+
+# Projetos Ghidra / análises locais
+*.gpr
+*.rep/
+*.lock
+*.lock~
+
+# Saves, capturas e baselines locais
+/saves/
+/captures/
+*.rdc
+*.dmp
+
+# Editores / SO
+.vs/
+.vscode/
+.idea/
+*.swp
+Thumbs.db
+desktop.ini
+.DS_Store
+
+# Python
+__pycache__/
+*.pyc

@@ -1,0 +1,98 @@
+# Decisões técnicas
+
+Cada decisão tem número, data, motivo e alternativas. "Provisória" = revisar
+quando houver evidência do binário.
+
+## D-001 — Fundação: ReXGlue SDK v0.14.0 (2026-12-13)
+- **Escolha:** ReXGlue SDK, tag `v0.14.0` (commit `54dc932a01b0`, 2026-12-09),
+  submódulo em `third_party/rexglue-sdk` com submódulos recursivos (~496 MB).
+- **Motivo:** recompilador estático + runtime completo (kernel/XAM, VFS com
+  GDFX/STFS/SVOD, XMA via FFmpeg, D3D12 e Vulkan, XInput/SDL3), `rexglue init`
+  e codegen integrados ao CMake, release estável de 4 dias atrás, nightlies
+  diárias, ~1,4 mil estrelas, mais de 200 ports públicos com o tópico `rexglue`.
+  Licença BSD-3-Clause (com atribuição ao Xenia, também BSD-3).
+- **Alternativas:** XenonRecomp (MIT, último push 2025-08-04) só traz o
+  recompilador; o runtime do UnleashedRecomp é GPL-3.0 e específico do jogo.
+  O recompilador do rexdex é a geração anterior.
+- **Risco:** a API do SDK muda entre versões (aviso no README). Atualizar de
+  versão só com motivo registrado aqui.
+
+## D-002 — SDK compilado do código-fonte junto com o projeto (2026-12-13)
+- **Escolha:** `REXSDK_DIR=third_party/rexglue-sdk` (o SDK entra por
+  `add_subdirectory` e compila com o projeto). O `rexglue.exe` para o
+  `rexglue init` vem de um build+install do mesmo submódulo
+  (`out/install/win-amd64`).
+- **Motivo:** a Fase 4 provavelmente exige corrigir exports do kernel/XAM
+  (a auditoria encontrou stubs relevantes, ver `docs/KNOWN_ISSUES.md`).
+  Com o fonte no projeto, cada correção é um commit no submódulo (branch
+  local `genrex/v0.14.0`), auditável e reproduzível.
+- **Alternativa:** pacote pronto `rexglue-sdk-0.14.0-win-amd64.zip` (104 MB) —
+  fica como plano B se o build do SDK falhar.
+
+## D-003 — Toolchain fixado (2026-12-13)
+- CMake **4.5.1** e Ninja **1.13.2** portáteis em `tools/`, baixados das
+  releases oficiais com SHA-256 conferido (`scripts/setup-toolchain.ps1`).
+- **Visual Studio 2026 Build Tools** (MSVC x64, Windows 11 SDK 10.0.26100,
+  componente Clang do VS). O SDK exige Clang **≥ 22** no Windows
+  (`CMakeLists.txt:114-125`) e usa `clang`/`clang++` (driver GNU, ABI MSVC) com
+  `-march=x86-64-v2` e C++23 (`CMakePresets.json`).
+- Se o Clang do VS for < 22: LLVM oficial **23.1.7** portátil
+  (`clang+llvm-23.1.7-x86_64-pc-windows-msvc.tar.xz`, sha256
+  `3e54d03209f260e806a303304766ce1c8451b931f846fbfb94938416c632eac0`).
+- Ghidra **12.2** + XEXLoaderWV **12.2** para a Fase 2 (JDK 23 já instalado).
+- Adiados até serem necessários: RenderDoc/PIX (Fase 5), WinDbg (Fase 4).
+
+## D-004 — Backend gráfico: D3D12 primeiro (provisória, 2026-12-13)
+- `gpu.driver=any` seleciona D3D12 no Windows
+  (`docs/site/pages/devices/graphics.md:16`). A comunidade relata D3D12 mais
+  maduro que Vulkan no Windows (issue #447 do SDK: Vulkan lento com
+  `readback_resolve=full`). Vulkan fica para comparação de defeitos.
+
+## D-005 — Projetos de referência fora do código (2026-12-13)
+| Projeto | Licença | Último push | Uso |
+|---|---|---|---|
+| sp00nznet/360tools | MIT | 2026-06-18 | ferramentas/playbook de port ReXGlue; reaproveitável com atribuição |
+| 760hdz-creator/Xbox360-Recomp-Tools | MIT | 2026-12-06 | catálogo de armadilhas, benches de XMA; reaproveitável |
+| hedge-dev/XenonRecomp | MIT | 2025-08-04 | segunda opinião de jump tables (XenonAnalyse) |
+| hedge-dev/XenosRecomp | MIT | 2026-11-14 | estudo de shaders Xenos |
+| rexglue/demo-iruka | BSD-3 | 2026-02-24 | layout de projeto (desatualizado vs v0.14.0) |
+| gb92/ProjectRecomp (THP8) | BSD-3 | 2026-09-04 | exemplo de port completo |
+| hedge-dev/UnleashedRecomp | **GPL-3.0** | 2026-11-28 | só leitura de arquitetura; **nenhum código copiado** |
+| crazyriddler/rexglue-native-kit | **sem licença** | 2026-10-01 | só leitura; nenhum código copiado |
+| zeroKilo/XEXLoaderWV | **sem licença** | 2026-11-17 | usado como ferramenta no Ghidra; não redistribuir |
+
+Clones só sob demanda em `references/` (gitignored), com o commit anotado aqui.
+
+## D-006 — Engine não presumida (provisória, 2026-12-13)
+- Evidência pública: rótulo `tech-physics-physx` na issue #1911 do
+  `xenia-project/game-compatibility` (PhysX confirmado como tecnologia). O jogo
+  saiu também para Wii e 3DS, o que aponta para tecnologia própria da Virtuos e
+  não para Unreal Engine 3 — **hipótese**, não fato.
+- Confirmar na Fase 2 por bibliotecas estáticas do XEX, strings e extensões dos
+  arquivos do disco (`.bik`, `.swf/.gfx`, `.xwb/.xsb`, pacotes próprios).
+- Consequência provável: PhysX usa matemática vetorial intensa; avaliar
+  `[vector_math]` `exact` nas instruções da física se houver divergência
+  (padrão do SDK é `fast`, `docs/site/pages/reference/manifest.md:204`).
+
+## D-007 — Material proprietário isolado (2026-12-13)
+- `assets/`, `generated/`, `logs/`, `tools/`, `references/` no `.gitignore`.
+- Nenhum agente recebe XEX, assets, ISO ou `generated/`. Codex/Antigravity
+  recebem só código próprio, trechos do SDK (BSD-3) e logs sanitizados.
+
+## D-008 — Projeto ReXGlue na raiz do repositório (2026-12-13)
+- `rexglue init --project-name genrex --xex-path ./assets/default.xex --project-root .`
+  roda na raiz; ele escreve `CMakeLists.txt`, `CMakePresets.json`,
+  `genrex_manifest.toml`, `src/main.cpp` e `src/genrex_hooks.cpp`. Por isso
+  esses arquivos ainda não existem: são criados na Fase 3.
+
+## D-009 — Xenia Canary como referência (2026-12-13)
+- Build já instalada: `canary_experimental@29311ddcd` (2026-05-26) em
+  `C:\Emuladores\Xenia`. Só para baseline e comparação; nunca faz parte do port.
+
+## D-010 — Orquestração de agentes (2026-12-13)
+- Codex CLI 0.173.0 (padrão `gpt-6.2-sol`, esforço high) para baixo nível;
+  `-s read-only` em análise, worktree próprio em implementação.
+- Antigravity CLI 1.5.22 (`gemini-4-neon-high`) para pesquisa/RE/QA;
+  modelos Claude do agy para revisão cruzada.
+- Resultado de agente só entra depois de revisão + teste do Lead
+  (ver `AGENTS.md`).
