@@ -30,6 +30,23 @@ conferida por mim. Confirmar se o jogo chama cada um na Fase 4.
 `REX_STUB` registra no log e não altera `r3` (o retorno fica com o que estava
 no registrador) — `include/rex/ppc/hook.h:80` (conferido).
 
+## Importações do jogo que o SDK não implementa (2026-12-13)
+
+`py -3.13 -I scripts/import_status.py logs/xenia/<sessão>/xenia.log --md logs/imports-status.md`
+cruza as 302 importações do `default.xex` (tabela do log do Xenia) com o
+código do SDK. Resultado: 259 implementadas, 41 stubs, 2 variáveis não
+preenchidas. Cada uma só vira defeito do port se o jogo depender dela; validar
+na Fase 4 com o log `unimplemented:` do runtime.
+
+| Grupo | Importações | Estado no SDK | Risco para o jogo |
+|---|---|---|---|
+| **SEH** | `RtlCaptureContext`, `RtlUnwind`, `__C_specific_handler` | só registram "unimplemented" (`xboxkrnl_rtl.cpp:717-727`) | **alto** se um `__try/__except` for disparado: o desvio para o handler não acontece |
+| Vídeo | `VdQuerySystemCommandBuffer`, `VdSetSystemCommandBuffer` | stub (`xboxkrnl_video.cpp:56,67`) | médio: buffer de comandos do sistema; ver se o jogo usa o valor devolvido |
+| Variáveis | `KeDebugMonitorData` (0x59), `KeCertMonitorData` (0x266) | sem `SetVariable` → endereço 0 | médio: o jogo pode ler o ponteiro (detecção de depurador) |
+| Conteúdo | `XamContentResolve` (só log), `XamContentInstall`, `XamContentLaunchImage` | stub | médio para saves (`XamContentResolve`) |
+| Rede/Live | 17 `NetDll_*` (WSARecv/Send/EventSelect, XNet Connect/QoS/Key…), `XamShow*UI` (13), `XamReadString` | stub | baixo: jogo sem modo online conhecido |
+| Periféricos | `MicDeviceRequest`, `RmcDeviceRequest` | stub | baixo |
+
 ## Problemas conhecidos no Xenia (referência)
 
 - Issue #1911: o host do Xenia fecha depois de pegar o Slam Cannon; não usar
