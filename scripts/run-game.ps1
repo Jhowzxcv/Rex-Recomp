@@ -19,6 +19,9 @@
 .PARAMETER Live      Controle virtual ao vivo: comandos com scripts/pad.ps1 durante a execução
                      (arquivo logs/live-input.txt, zerado no início). Combina com -InputScript.
 .PARAMETER Saves     Pasta de saves/perfil (padrão saves/user). Testes usam uma pasta própria.
+.PARAMETER Fullscreen  Tela cheia (padrão do SDK). Sem ela, janela 1280x720 — testes não
+                       cobrem o monitor de quem está usando o PC.
+.PARAMETER RealPads  Controles físicos e teclado (sdl3 + xinput) mesmo sem -Live/-InputScript.
 
   Saída: o código de saída do jogo; 124 se encerrado por -Seconds.
 #>
@@ -31,7 +34,9 @@ param(
     [string[]] $Extra = @(),
     [string] $InputScript,
     [switch] $Live,
-    [string] $Saves
+    [string] $Saves,
+    [switch] $Fullscreen,
+    [switch] $RealPads
 )
 
 $ErrorActionPreference = 'Stop'
@@ -55,7 +60,8 @@ $gameArgs = @(
     "--app.user_root=$user",
     "--app.cache_root=$cache",
     "--log.level=$LogLevel"
-) + $Extra
+) + $(if ($Fullscreen) { @('--ui.fullscreen=true') } else { @('--ui.fullscreen=false', '--ui.window_width=1280', '--ui.window_height=720') }) `
+  + $(if ($RealPads) { @('--hid.drivers=sdl3,xinput') } else { @() }) + $Extra
 if ($InputScript) {
     $InputScript = (Resolve-Path -LiteralPath $InputScript).Path
     $env:GENREX_INPUT_SCRIPT = $InputScript
@@ -108,4 +114,14 @@ foreach ($l in $logs) {
 }
 $errCount = ($logs | ForEach-Object { Select-String -LiteralPath $_.FullName -Pattern ' [EC] ' } | Measure-Object).Count
 Write-Host "linhas de erro/crítico no log: $errCount"
+# Resumo para diagnóstico: crash, chamadas não implementadas e erros únicos.
+$text = @($logs | ForEach-Object { Get-Content -LiteralPath $_.FullName })
+$crash = @($text | Where-Object { $_ -match 'crash report|exception: ' })
+$unimpl = @($text | Where-Object { $_ -match 'unimplemented: ' } | ForEach-Object { ($_ -replace '^.*unimplemented: ', '') -replace '\(.*$', '' } | Sort-Object -Unique)
+$errs = @($text | Where-Object { $_ -match '^\S+ \S+ [EC] ' } | ForEach-Object { ($_ -replace '^\S+ \S+ ', '') -replace ' t\d+ ', ' ' -replace '0x[0-9A-Fa-f]+', '#' } | Sort-Object -Unique)
+$report = [ordered]@{ crashed = [bool]$crash.Count; crash_lines = $crash | Select-Object -First 6; unimplemented = $unimpl; errors = $errs | Select-Object -First 30 }
+$summary.diagnostics = $report
+$summary | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath (Join-Path $runDir 'run.json') -Encoding utf8
+if ($crash.Count) { Write-Host "[CRASH] $($crash[0..([Math]::Min(2,$crash.Count-1))] -join ' | ')" -ForegroundColor Red }
+if ($unimpl.Count) { Write-Host "chamadas não implementadas usadas: $($unimpl -join ', ')" }
 exit $code
