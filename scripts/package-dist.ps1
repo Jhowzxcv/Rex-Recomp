@@ -32,7 +32,7 @@ foreach ($d in 'user', 'cache', 'logs') { New-Item -ItemType Directory -Force -P
 $cfg = @"
 # genrex — configuração padrão (docs do SDK: reference/cvars.md). Pode editar.
 [title]
-game_root = '$($GameRoot -replace "'", "''")'
+game_root = "$(($GameRoot -replace '\\', '\\') -replace '"', '\"')"
 
 [ui]
 fullscreen = true
