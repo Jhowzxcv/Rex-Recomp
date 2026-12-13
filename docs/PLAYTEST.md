@@ -22,6 +22,10 @@ log e o `run.json` (crash, chamadas não implementadas, erros) em
 
 A ordem exata e os nomes de tela vêm do próprio jogo — anote o nome que aparece.
 
+Dica da abertura (testada aqui): no trecho do Boogie Pack, as minas vermelhas
+perseguem o Rex — rebata com **X** (soco) quando acenderem; cada mina rebatida
+dá nanites. Só desviar não basta.
+
 ## Em cada fase, observar
 
 - carrega e termina (cutscene final / tela de resultado / próxima fase);
