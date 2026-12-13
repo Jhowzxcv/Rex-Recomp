@@ -6,6 +6,7 @@
 #include <bit>
 #include <charconv>
 #include <cmath>
+#include <fstream>
 #include <cstring>
 #include <format>
 #include <mutex>
@@ -261,6 +262,54 @@ void Command(std::string_view args) {
     return;
   }
 
+  // read <endereço> <tipo> [quantidade] — valores consecutivos a partir do endereço
+  if (verb == "read") {
+    std::string addr_s, type_name, count_s;
+    in >> addr_s >> type_name >> count_s;
+    Type t;
+    rex::u32 addr = 0, count = 1;
+    if (!ParseValue(addr_s, Type::kU32, addr) || !ParseType(type_name, t) ||
+        (!count_s.empty() && (!ParseValue(count_s, Type::kU32, count) || count == 0 || count > 256))) {
+      REXLOG_WARN("memtool: uso: read <endereço> <f32|u32|u16|u8> [1..256]");
+      return;
+    }
+    const rex::u32 size = static_cast<rex::u32>(Size(t));
+    for (rex::u32 i = 0; i < count; ++i) {
+      const rex::u32 a = addr + i * size;
+      auto span = mem->GetReadOnlySpan(a, size);
+      if (!span || !HostAccessible(span->data(), span->size(), false)) {
+        REXLOG_INFO("memtool:   {:08X} = (inacessível)", a);
+        continue;
+      }
+      REXLOG_INFO("memtool:   {:08X} = {}", a, Show(ReadRaw(span->data(), t), t));
+    }
+    return;
+  }
+
+  // dump <arquivo> — todos os candidatos (endereço,valor) num CSV
+  if (verb == "dump") {
+    std::string path;
+    std::getline(in, path);
+    const size_t first = path.find_first_not_of(' ');
+    path = first == std::string::npos ? std::string() : path.substr(first);
+    std::ofstream f;
+    if (!path.empty()) f.open(path, std::ios::trunc);
+    if (!f) {
+      REXLOG_WARN("memtool: dump: não abre '{}'", path);
+      return;
+    }
+    f << "address,value\n";
+    size_t n = 0;
+    for (const auto& cd : g_candidates) {
+      auto span = mem->GetReadOnlySpan(cd.address, static_cast<rex::u32>(Size(g_type)));
+      if (!span || !HostAccessible(span->data(), span->size(), false)) continue;
+      f << std::format("{:08X},{}\n", cd.address, Show(ReadRaw(span->data(), g_type), g_type));
+      ++n;
+    }
+    REXLOG_INFO("memtool: dump {} candidatos em {}", n, path);
+    return;
+  }
+
   // write|freeze <endereço> <tipo> <valor>
   if (verb == "write" || verb == "freeze") {
     std::string addr_s, type_name, value_s;
@@ -295,7 +344,7 @@ void Command(std::string_view args) {
     return;
   }
 
-  REXLOG_WARN("memtool: comando desconhecido '{}' (scan snap next list write freeze unfreeze)", verb);
+  REXLOG_WARN("memtool: comando desconhecido '{}' (scan snap next list read dump write freeze unfreeze)", verb);
 }
 
 void ApplyFreezes() {
