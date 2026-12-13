@@ -207,3 +207,17 @@ Só entra aqui o que foi executado, com data, comando e resultado real.
   sem chamada não implementada.
 - P-001 (fetch constant inválida): tela de middleware sem a opção é idêntica à
   do Xenia com a opção ligada — sem efeito visível no boot.
+
+### T-021 Menus e fase 1 (2026-12-13, Release, controle ao vivo)
+- Options: aba Game (Controls Layout, Storage Device), aba Sound (efeitos,
+  música, voz), LB/RB trocam abas, B volta. Controls Layout mostra o mapa do
+  controle (LB bloquear/desviar, LT troca rápida de build, A pular, X ataque
+  leve/variado, Y pesado, B usar, START pausa, BACK menu de evolução, direcional
+  Smack Hands/BFS/troca de Omega, clique do analógico Slam Cannon).
+- Credits: rolam sobre o cenário da Providence. Capturas em
+  `logs/run/20261213-190212-Release/*.jpg`.
+- Queda livre jogada em câmera lenta (0,15–0,4): trecho dos destroços
+  atravessado ficando na borda; no trecho do Boogie Pack as minas perseguem o
+  Rex e explodem perto mesmo no canto — não passei dele jogando por screenshot
+  (limite do método, não defeito observado: o jogo responde, conta dano, mata
+  e volta ao checkpoint normalmente).

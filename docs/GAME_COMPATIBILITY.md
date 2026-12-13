@@ -13,18 +13,18 @@ em `docs/KNOWN_ISSUES.md`).
 | Subsistema | Xenia Canary | Port | Evidência |
 |---|---|---|---|
 | Boot / logos | **ok** (logos Virtuos/Activision/CN, créditos de middleware; ~60 s até o título) | **ok** — logos em Bink, aviso de auto-save, título em ~33 s (Debug) | T-015, T-017 |
-| Menu principal | tela de título "Press START" ok; menu não testado | **ok** — New Game / Continue / Options / Credits; Continue carrega a 1ª fase | T-015, T-017 |
-| Vídeos / cutscenes | logos em Bink tocam | logos em Bink tocam; cutscenes não testadas | T-015, T-017 |
-| Áudio (música, SFX, voz) | não testado | não testado | — |
+| Menu principal | tela de título "Press START" ok; menu não testado | **ok** — New Game / Continue / Options (Game, Sound, Controls Layout) / Credits | T-015, T-017, T-021 |
+| Vídeos / cutscenes | logos em Bink tocam | **ok** — logos e cutscene de abertura inteira em Bink | T-015, T-019 |
+| Áudio (música, SFX, voz) | não testado | **som medido** (pico 0,65–1,0 na sessão do processo) | T-018 |
 | Controle XInput / vibração | não testado | não testado | — |
-| Saves / checkpoints | não testado | não testado | — |
+| Saves / checkpoints | não testado | **ok** — save sobrevive entre sessões; morte → Restart no checkpoint | T-019 |
 | Física (PhysX) | não testado | não testado | — |
 
 ## Missões
 
 | # | Missão | Xenia Canary | Port | Evidência |
 |---|---|---|---|---|
-| 1 | Queda livre (tutorial "Use the Left Stick to move Rex and collect the Nanites") | não testado | **boot** — fase carrega e roda ~25 s sem crash | T-017 |
+| 1 | Queda livre (tutorial "Use the Left Stick to move Rex and collect the Nanites") | não testado | **jogável com defeitos?** — cutscene, destroços, Boogie Pack, dano, morte e checkpoint ok; fim da fase ainda não alcançado | T-017, T-019, T-021 |
 | — | (demais missões: listar pelos dados do jogo) | | | |
 
 ## Referência externa

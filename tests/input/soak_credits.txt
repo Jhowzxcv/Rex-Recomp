@@ -1,0 +1,9 @@
+# Resistência: abre o menu (START repetido, ver perf_skydive.txt), vai a Credits
+# (Continue marcado -> DOWN DOWN -> A) e deixa rodar; depois dos créditos o jogo
+# volta ao menu animado.
+30 0.3 press START
+35 0.3 press START
+40 0.3 press START
+47 0.2 press DOWN
+49 0.2 press DOWN
+51 0.2 press A
