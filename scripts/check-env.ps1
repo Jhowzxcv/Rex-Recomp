@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-  Verifica o ambiente de build do Generator Rex Recompiled e imprime um relatório.
+  Verifica o ambiente de build do Rex-Recomp e imprime um relatório.
   Só lê; não instala nada. Código de saída 0 = pronto para compilar o SDK.
 #>
 $ErrorActionPreference = 'Continue'

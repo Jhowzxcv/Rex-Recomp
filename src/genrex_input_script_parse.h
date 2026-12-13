@@ -1,4 +1,4 @@
-// Generator Rex Recompiled — autor: Jhowzxcv (https://github.com/Jhowzxcv)
+// Rex-Recomp — autor: Jhowzxcv (https://github.com/Jhowzxcv)
 // genrex - analisador do roteiro de entrada (sem dependência do SDK, testável sozinho).
 //
 // Uma linha por evento:   <início_s> <duração_s> <ação> [argumentos]   # comentário

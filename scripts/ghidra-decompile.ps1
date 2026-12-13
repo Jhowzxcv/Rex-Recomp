@@ -1,4 +1,4 @@
-# Generator Rex Recompiled — autor: Jhowzxcv (https://github.com/Jhowzxcv)
+# Rex-Recomp — autor: Jhowzxcv (https://github.com/Jhowzxcv)
 <#
 .SYNOPSIS
   Descompila (Ghidra headless) as funções que referenciam strings ou endereços.

@@ -1,4 +1,4 @@
-// Generator Rex Recompiled — autor: Jhowzxcv (https://github.com/Jhowzxcv)
+// Rex-Recomp — autor: Jhowzxcv (https://github.com/Jhowzxcv)
 // genrex - driver de entrada "script" (ver genrex_input_script.h e docs/TESTING.md).
 #include "genrex_input_script.h"
 

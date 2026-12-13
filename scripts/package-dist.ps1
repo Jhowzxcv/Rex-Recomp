@@ -1,4 +1,4 @@
-# Generator Rex Recompiled — autor: Jhowzxcv (https://github.com/Jhowzxcv)
+# Rex-Recomp — autor: Jhowzxcv (https://github.com/Jhowzxcv)
 <#
 .SYNOPSIS
   Monta dist/genrex/ com o build Release pronto para jogar nesta máquina.
@@ -51,7 +51,7 @@ if (Test-Path $cfgPath) {
 Set-Content -LiteralPath $cfgPath -Value $cfg -Encoding utf8
 $bat = @"
 @echo off
-rem Generator Rex Recompiled - autor: Jhowzxcv (https://github.com/Jhowzxcv)
+rem Rex-Recomp - autor: Jhowzxcv (https://github.com/Jhowzxcv)
 rem Saves em user\, logs em logs\. Teclas: F3 debug, F4 configuracoes, F7 conquistas.
 cd /d "%~dp0"
 start "" genrex.exe --app.user_root="%~dp0user" --app.cache_root="%~dp0cache" --app.log_root="%~dp0logs" %*

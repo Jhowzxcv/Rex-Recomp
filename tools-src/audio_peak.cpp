@@ -1,4 +1,4 @@
-// Generator Rex Recompiled — autor: Jhowzxcv (https://github.com/Jhowzxcv)
+// Rex-Recomp — autor: Jhowzxcv (https://github.com/Jhowzxcv)
 // audio_peak: mede o pico de áudio das sessões de um processo (Windows Core Audio),
 // para provar que o jogo está tocando som sem depender de alguém ouvir.
 //

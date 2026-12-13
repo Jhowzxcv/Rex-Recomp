@@ -1,4 +1,4 @@
-# Generator Rex Recompiled — autor: Jhowzxcv (https://github.com/Jhowzxcv)
+# Rex-Recomp — autor: Jhowzxcv (https://github.com/Jhowzxcv)
 # Ida e volta do escape de argumentos (Join-WinArguments): o Python no Windows lê o
 # argv pelas regras do CRT, as mesmas do genrex.exe e do Xenia.
 $ErrorActionPreference = 'Stop'

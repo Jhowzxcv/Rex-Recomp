@@ -1,4 +1,4 @@
-# Generator Rex Recompiled — autor: Jhowzxcv (https://github.com/Jhowzxcv)
+# Rex-Recomp — autor: Jhowzxcv (https://github.com/Jhowzxcv)
 <#
 .SYNOPSIS
   Amostra a memória do genrex.exe em intervalos (teste de resistência) até ele fechar.
@@ -8,8 +8,9 @@
 [CmdletBinding()]
 param([Parameter(Mandatory)] [string] $Out, [int] $Interval = 30, [int] $WaitStart = 60)
 $t0 = Get-Date
+$root = Split-Path -Parent $PSScriptRoot   # independe do nome da pasta do clone
 $p = $null
-for ($i = 0; $i -lt $WaitStart -and -not $p; $i++) { Start-Sleep 1; $p = Get-Process genrex -ErrorAction SilentlyContinue | Where-Object { $_.Path -like '*GeneratorRexRecompiled*' } | Select-Object -First 1 }
+for ($i = 0; $i -lt $WaitStart -and -not $p; $i++) { Start-Sleep 1; $p = Get-Process genrex -ErrorAction SilentlyContinue | Where-Object { $_.Path -like "$root\*" } | Select-Object -First 1 }
 if (-not $p) { throw 'genrex.exe não apareceu' }
 't_s,working_set_mb,private_mb,handles,threads' | Set-Content -LiteralPath $Out -Encoding utf8
 while (-not $p.HasExited) {

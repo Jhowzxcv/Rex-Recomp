@@ -1,4 +1,4 @@
-# CLAUDE.md — Generator Rex Recompiled
+# CLAUDE.md — Rex-Recomp
 
 Instruções permanentes do projeto. Valem para o Claude Code (orquestrador) e,
 via AGENTS.md, para os agentes colaboradores. Leia este arquivo e

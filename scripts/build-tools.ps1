@@ -1,4 +1,4 @@
-# Generator Rex Recompiled — autor: Jhowzxcv (https://github.com/Jhowzxcv)
+# Rex-Recomp — autor: Jhowzxcv (https://github.com/Jhowzxcv)
 <#
 .SYNOPSIS
   Compila as ferramentas de teste próprias (tools-src/*.cpp) em out/tools/ com o Clang do VS.

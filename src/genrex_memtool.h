@@ -1,4 +1,4 @@
-// Generator Rex Recompiled — autor: Jhowzxcv (https://github.com/Jhowzxcv)
+// Rex-Recomp — autor: Jhowzxcv (https://github.com/Jhowzxcv)
 // genrex - ferramenta de memória para testes (busca/filtro/congelamento de valores do jogo).
 //
 // Só existe para testes de cobertura (ex.: congelar a vida do Rex e atravessar fases);

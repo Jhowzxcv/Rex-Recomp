@@ -1,4 +1,4 @@
-// Generator Rex Recompiled — autor: Jhowzxcv (https://github.com/Jhowzxcv)
+// Rex-Recomp — autor: Jhowzxcv (https://github.com/Jhowzxcv)
 // genrex - ferramenta de memória para testes (ver genrex_memtool.h).
 #include "genrex_memtool.h"
 

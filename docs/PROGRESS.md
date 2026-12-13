@@ -23,7 +23,7 @@
   Disco: 64 GB livres em `C:` (único volume).
 - Jogo: busca completa em `C:` — nenhum `.xex`, ISO de Xbox 360 ou contêiner
   GOD/STFS. Xenia Canary em `C:\Emuladores\Xenia` sem conteúdo instalado.
-- Repositório `GeneratorRexRecompiled` criado (`main`).
+- Repositório `Rex-Recomp` criado (`main`).
 - ReXGlue SDK `v0.14.0` adicionado como submódulo recursivo.
 - Toolchain portátil instalada com hash conferido: CMake 4.5.1, Ninja 1.13.2,
   Ghidra 12.2, XEXLoaderWV 12.2.

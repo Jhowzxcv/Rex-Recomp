@@ -1,4 +1,4 @@
-// Generator Rex Recompiled — autor: Jhowzxcv (https://github.com/Jhowzxcv)
+// Rex-Recomp — autor: Jhowzxcv (https://github.com/Jhowzxcv)
 // genrex - driver de entrada "script": um controle virtual dirigido por um roteiro.
 //
 // Serve para testes reprodutíveis sem teclado nem controle físico (menus, missões,

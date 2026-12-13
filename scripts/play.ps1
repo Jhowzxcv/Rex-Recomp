@@ -1,4 +1,4 @@
-# Generator Rex Recompiled — autor: Jhowzxcv (https://github.com/Jhowzxcv)
+# Rex-Recomp — autor: Jhowzxcv (https://github.com/Jhowzxcv)
 <#
 .SYNOPSIS
   Joga o port com controle de verdade, em tela cheia, guardando log e diagnóstico.

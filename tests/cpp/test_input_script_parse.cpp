@@ -1,4 +1,4 @@
-// Generator Rex Recompiled — autor: Jhowzxcv (https://github.com/Jhowzxcv)
+// Rex-Recomp — autor: Jhowzxcv (https://github.com/Jhowzxcv)
 // Testes do analisador do roteiro de entrada (src/genrex_input_script_parse.h).
 #include <cstdio>
 #include <string>

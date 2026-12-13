@@ -1,4 +1,4 @@
-# Generator Rex Recompiled — autor: Jhowzxcv (https://github.com/Jhowzxcv)
+# Rex-Recomp — autor: Jhowzxcv (https://github.com/Jhowzxcv)
 """Limites de função segundo o codegen (generated/default/genrex_init.cpp).
 
 Uso: py -3.13 -I scripts/codegen_bounds.py 0x8304FC50 [0x...]

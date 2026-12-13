@@ -1,4 +1,4 @@
-// Generator Rex Recompiled — autor: Jhowzxcv (https://github.com/Jhowzxcv)
+// Rex-Recomp — autor: Jhowzxcv (https://github.com/Jhowzxcv)
 // Descompila as funções que referenciam strings ou endereços dados.
 // Argumentos: <arquivo de saída> <alvo>...  — alvo = endereço hex (0x8211...) ou
 // texto exato de uma string definida no programa. Para cada alvo, lista as

@@ -1,4 +1,4 @@
-# Generator Rex Recompiled
+# Rex-Recomp
 
 Port nativo para Windows x86-64 de *Generator Rex: Agent of Providence*
 (Xbox 360, 2011) por recompilação estática do executável original sobre o
@@ -6,14 +6,21 @@ Port nativo para Windows x86-64 de *Generator Rex: Agent of Providence*
 
 Autor: **Jhowzxcv** ([github.com/Jhowzxcv](https://github.com/Jhowzxcv)).
 
-> Este repositório **não contém** nada do jogo. Para usar o port você precisa
-> de uma cópia própria do disco de Xbox 360. Ver `assets/README.md`.
+> **Projeto não oficial**, feito por fã, sem afiliação com Cartoon Network,
+> Activision ou Virtuos. *Generator Rex* e as demais marcas pertencem aos seus
+> donos. Este repositório **não contém** nada do jogo — nem a imagem do disco,
+> nem os arquivos, nem o código gerado a partir do executável. Para usar o port
+> você precisa da sua própria cópia de varejo de Xbox 360 (ver
+> `assets/README.md`); a recompilação acontece na sua máquina.
 
 ## Estado
 
-Fase 3: o jogo recompilado compila e chega à tela de título. Ver `docs/PROGRESS.md` e `docs/ROADMAP.md`.
+O jogo recompilado roda nativo (Debug, RelWithDebInfo e Release): boot, vídeos,
+menus, gameplay da primeira fase, saves, conquistas e áudio, sem crash nos testes
+(ver `docs/TEST_REPORT.md`). A campanha completa ainda está em playtest
+(`docs/PLAYTEST.md`, `docs/GAME_COMPATIBILITY.md`).
 
-Instalação, build e como jogar: **[docs/INSTALL.md](docs/INSTALL.md)**. Para jogar já com o build pronto: `jogar.bat`.
+Instalação, build e como jogar: **[docs/INSTALL.md](docs/INSTALL.md)**.
 
 ## Requisitos (Windows)
 
