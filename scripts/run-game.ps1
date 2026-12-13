@@ -16,6 +16,8 @@
 .PARAMETER InputScript  Roteiro de entrada (docs/TESTING.md): usa só o controle virtual "script"
                         (--hid.drivers=script, --hid.background_input=true); controles físicos e
                         teclado ficam de fora, para o teste ser reprodutível.
+.PARAMETER Live      Controle virtual ao vivo: comandos com scripts/pad.ps1 durante a execução
+                     (arquivo logs/live-input.txt, zerado no início). Combina com -InputScript.
 .PARAMETER Saves     Pasta de saves/perfil (padrão saves/user). Testes usam uma pasta própria.
 
   Saída: o código de saída do jogo; 124 se encerrado por -Seconds.
@@ -28,6 +30,7 @@ param(
     [int] $Seconds = 0,
     [string[]] $Extra = @(),
     [string] $InputScript,
+    [switch] $Live,
     [string] $Saves
 )
 
@@ -56,9 +59,17 @@ $gameArgs = @(
 if ($InputScript) {
     $InputScript = (Resolve-Path -LiteralPath $InputScript).Path
     $env:GENREX_INPUT_SCRIPT = $InputScript
-    $gameArgs += @('--hid.drivers=script', '--hid.background_input=true')
     Copy-Item -LiteralPath $InputScript -Destination (Join-Path $runDir 'input-script.txt')
     Write-Host "roteiro: $InputScript"
+}
+if ($Live) {
+    $liveFile = Join-Path $Root 'logs\live-input.txt'
+    Set-Content -LiteralPath $liveFile -Value $null -NoNewline
+    $env:GENREX_INPUT_LIVE = $liveFile
+    Write-Host "ao vivo: $liveFile (comandos: scripts/pad.ps1)"
+}
+if ($InputScript -or $Live) {
+    $gameArgs += @('--hid.drivers=script', '--hid.background_input=true')
 }
 
 Write-Host "exe : $exe"

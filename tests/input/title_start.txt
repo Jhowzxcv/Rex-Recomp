@@ -1,0 +1,6 @@
+# Diagnóstico da tela de título: START repetido depois que ela aparece (~33 s).
+36 0.5 press START
+40 0.5 press START
+50 0.5 press A
+60 0.5 press A
+70 0.5 press A

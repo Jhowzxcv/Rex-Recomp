@@ -31,6 +31,21 @@ namespace genrex {
 namespace {
 
 using Clock = std::chrono::steady_clock;
+
+// Valor de uma variável de ambiente, vazio quando não existe.
+std::string EnvVar(const char* name) {
+#ifdef _WIN32
+  char* value = nullptr;
+  size_t length = 0;
+  if (_dupenv_s(&value, &length, name) != 0 || value == nullptr) return {};
+  std::string result(value);
+  std::free(value);
+  return result;
+#else
+  const char* value = std::getenv(name);
+  return value ? value : "";
+#endif
+}
 constexpr rex::hid::PadDeviceID kScriptPad{0x47524558ull};  // "GREX"
 
 class ScriptInputDriver final : public rex::hid::IInputDriver {
@@ -38,25 +53,36 @@ class ScriptInputDriver final : public rex::hid::IInputDriver {
   std::string_view GetName() const override { return "script"; }
 
   rex::Result<void> Initialize(rex::IDriverContext&) override {
-    const char* path = std::getenv("GENREX_INPUT_SCRIPT");
-    if (!path || !*path) {
+    const std::string path = EnvVar("GENREX_INPUT_SCRIPT");
+    const std::string live = EnvVar("GENREX_INPUT_LIVE");
+    if (path.empty() && live.empty()) {
       return rex::Err(rex::ErrorCategory::kConfig,
-                      "driver 'script' sem roteiro: defina GENREX_INPUT_SCRIPT=<arquivo>");
+                      "driver 'script' sem roteiro: defina GENREX_INPUT_SCRIPT e/ou GENREX_INPUT_LIVE");
     }
-    std::ifstream in(path);
-    if (!in) {
-      return rex::Err(rex::ErrorCategory::kIO, std::format("roteiro não abre: {}", path));
+    if (!path.empty()) {
+      std::ifstream in(path);
+      if (!in) {
+        return rex::Err(rex::ErrorCategory::kIO, std::format("roteiro não abre: {}", path));
+      }
+      std::stringstream text;
+      text << in.rdbuf();
+      auto parsed = script::Parse(text.str());
+      if (!parsed.error.empty()) {
+        return rex::Err(rex::ErrorCategory::kConfig, std::format("roteiro {}: {}", path, parsed.error));
+      }
+      events_ = std::move(parsed.events);
+      REXHID_INFO("script: {} eventos de {}", events_.size(), path);
     }
-    std::stringstream text;
-    text << in.rdbuf();
-    auto parsed = script::Parse(text.str());
-    if (!parsed.error.empty()) {
-      return rex::Err(rex::ErrorCategory::kConfig, std::format("roteiro {}: {}", path, parsed.error));
+    if (!live.empty()) {
+      // Modo ao vivo: linhas acrescentadas a este arquivo durante a execução viram
+      // eventos com início relativo ao momento em que são lidas.
+      live_path_ = live;
+      std::ifstream in(live_path_, std::ios::binary | std::ios::ate);
+      live_offset_ = in ? static_cast<std::streamoff>(in.tellg()) : 0;
+      REXHID_INFO("script: modo ao vivo em {} (a partir do byte {})", live_path_, live_offset_);
     }
-    events_ = std::move(parsed.events);
     logged_.assign(events_.size(), false);
     start_ = Clock::now();
-    REXHID_INFO("script: {} eventos de {}", events_.size(), path);
     return rex::Ok();
   }
 
@@ -80,6 +106,10 @@ class ScriptInputDriver final : public rex::hid::IInputDriver {
     }
     const double t = std::chrono::duration<double>(Clock::now() - start_).count();
     std::lock_guard lock(mutex_);
+    if (!live_path_.empty() && t - last_live_poll_ >= 0.05) {
+      last_live_poll_ = t;
+      PollLive(t);
+    }
     for (size_t i = 0; i < events_.size(); ++i) {
       if (!logged_[i] && t >= events_[i].start) {
         logged_[i] = true;
@@ -112,7 +142,37 @@ class ScriptInputDriver final : public rex::hid::IInputDriver {
   }
 
  private:
+  // Lê as linhas completas novas do arquivo ao vivo e agenda cada evento a partir de t.
+  void PollLive(double t) {
+    std::ifstream in(live_path_, std::ios::binary);
+    if (!in) return;
+    in.seekg(0, std::ios::end);
+    const std::streamoff size = in.tellg();
+    if (size < live_offset_) live_offset_ = 0;  // arquivo recriado
+    if (size == live_offset_) return;
+    in.seekg(live_offset_);
+    std::string chunk(static_cast<size_t>(size - live_offset_), '\0');
+    in.read(chunk.data(), static_cast<std::streamsize>(chunk.size()));
+    const size_t end = chunk.rfind('\n');
+    if (end == std::string::npos) return;  // linha ainda incompleta
+    chunk.resize(end + 1);
+    live_offset_ += static_cast<std::streamoff>(chunk.size());
+    auto parsed = script::Parse(chunk);
+    if (!parsed.error.empty()) {
+      REXHID_WARN("script ao vivo: {} (bloco ignorado)", parsed.error);
+      return;
+    }
+    for (auto& ev : parsed.events) {
+      ev.start += t;
+      events_.push_back(std::move(ev));
+      logged_.push_back(false);
+    }
+  }
+
   std::mutex mutex_;
+  std::string live_path_;
+  std::streamoff live_offset_ = 0;
+  double last_live_poll_ = -1.0;
   std::vector<script::Event> events_;
   std::vector<bool> logged_;
   Clock::time_point start_{};

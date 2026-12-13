@@ -1,4 +1,6 @@
-# Boot até o menu principal: START na tela de título e A para confirmar o que vier.
-12 0.3 press START
-16 0.3 press A
-20 0.3 press A
+# Boot até o menu principal. Ordem medida no port (Debug, 13/12): logos em Bink,
+# aviso de auto-save (~25 s), tela de título "Press START" (~33 s).
+36 0.3 press START
+44 0.3 press A
+52 0.3 press A
+60 0.3 press A

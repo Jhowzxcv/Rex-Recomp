@@ -41,8 +41,9 @@ function Enter-GenRexDevShell([int] $Jobs = [Environment]::ProcessorCount) {
     $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
     $vs = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
     if (-not $vs) { throw 'VS 2026 com MSVC x64 não encontrado (scripts/install-vs-buildtools.ps1).' }
-    # O Launch-VsDevShell imprime "'vswhere.exe' não é reconhecido" em alguns
-    # ambientes; é inofensivo (o ambiente é montado mesmo assim).
+    # Os .bat do VS chamam "vswhere.exe" sem caminho; com a pasta do instalador no
+    # PATH some o aviso "'vswhere.exe' não é reconhecido" de todo build.
+    $env:PATH = (Split-Path -Parent $vswhere) + ';' + $env:PATH
     & (Join-Path $vs 'Common7\Tools\Launch-VsDevShell.ps1') -Arch amd64 -HostArch amd64 -SkipAutomaticLocation *>&1 | Out-Null
     $tools = Join-Path $script:GenRexRoot 'tools'
     $llvm = Join-Path $vs 'VC\Tools\Llvm\x64\bin'
