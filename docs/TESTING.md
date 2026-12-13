@@ -40,3 +40,37 @@ Uma linha por evento: `<início_s> <duração_s> <ação> [argumentos]`, `#` com
   roda um roteiro pela metade.
 - Os tempos dependem da velocidade do boot; roteiros longos devem ter folga e ser
   conferidos com capturas de tela.
+
+## Controle ao vivo, câmera lenta e ferramenta de memória
+
+`run-game.ps1 -Live` liga o modo ao vivo do controle virtual: cada linha acrescentada
+a `logs/live-input.txt` vira um evento a partir do instante em que é lida (o driver
+lê a cada leitura de controle do jogo, ≥ 50 ms). `scripts/pad.ps1` escreve as linhas:
+
+```powershell
+pwsh scripts/pad.ps1 "START"                       # botão (0,2 s)
+pwsh scripts/pad.ps1 "A 1.5"                       # segurar
+pwsh scripts/pad.ps1 "stick L -32000 0 2; +2 0.2 press X"
+pwsh scripts/pad.ps1 "speed 0.2"                   # câmera lenta (relógio + vblank)
+pwsh scripts/pad.ps1 "set gpu.vsync false"         # qualquer configuração do runtime
+pwsh scripts/pad.ps1 "mem scan f32 range 1 10000"  # ferramenta de memória
+```
+
+| Comando | Efeito |
+|---|---|
+| `speed <f>` | `rex::Clock::SetGuestTimeScalar(f)` e `gpu.vblank_rate = 60·f` (0,05 a 4). Abaixo de ~0,1 o jogo lê o controle muito raramente (a 0,05, a cada ~13 s), e os comandos só são processados nessas leituras — use 0,2 como "lento". |
+| `set <nome> <valor>` | `REX_SETTINGS().SetText` em tempo de execução. |
+| `mem scan <tipo> <valor>` / `mem scan <tipo> range <min> <max>` / `mem snap <tipo>` | Busca nos heaps de dados do jogo (0x00010000–0x30000000, 0x40000000–0x70000000, imagem, RAM física), tipos `f32 u32 u16 u8`, big-endian. |
+| `mem next eq <v>` / `changed` / `unchanged` / `decreased` / `increased` / `range <a> <b>` | Filtra os candidatos (por bloco de 64 KiB). |
+| `mem list` | Até 40 candidatos com o valor atual, no log. |
+| `mem write <end> <tipo> <v>` / `mem freeze ...` / `mem unfreeze [end]` | Escreve uma vez / reescreve a cada leitura de controle. |
+
+Cada acesso confere a proteção real da página no host (`VirtualQuery`): a checagem do
+SDK olha só o estado do guest, e ler uma página protegida no host derrubou o jogo
+uma vez (13/12, `0x44990000`).
+
+**Achado (13/12, queda livre):** `0x43F24C78` (f32) acompanha a barra de vida
+(103,8 → 55,2 com dano, −10,6 na morte, 113,6 no checkpoint), mas congelá-lo não
+impede a morte — é o valor exibido pela barra, não a vida usada nas regras. A vida
+real continua a achar (próximo passo: filtrar a partir da morte com `increased`
+no renascimento e confirmar escrevendo, sem confiar só na barra).

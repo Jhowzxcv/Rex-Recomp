@@ -41,9 +41,17 @@ public class DecompileRefs extends GhidraScript {
             for (int i = 1; i < args.length; i++) {
                 String target = args[i];
                 if (target.startsWith("fn:0x")) {
-                    Address entry = toAddr(Long.parseLong(target.substring(5), 16));
+                    // fn:0xINICIO ou fn:0xINICIO-0xFIM (fim exclusivo, do mapa do codegen):
+                    // com o fim, o trecho é limpo e desmontado de novo, para seguir o fluxo
+                    // depois das chamadas ao millicode que o Ghidra tratava como sem retorno.
+                    String[] range = target.substring(3).split("-");
+                    Address entry = toAddr(Long.parseLong(range[0].substring(2), 16));
                     Function fn = getFunctionAt(entry);
                     if (fn != null) removeFunction(fn);  // refaz o corpo com o millicode corrigido
+                    if (range.length > 1) {
+                        Address end = toAddr(Long.parseLong(range[1].substring(2), 16) - 1);
+                        clearListing(entry, end);
+                    }
                     disassemble(entry);
                     fn = createFunction(entry, null);
                     out.println("==== função: " + target);

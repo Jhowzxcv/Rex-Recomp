@@ -23,9 +23,12 @@
 #include <rex/driver_registration.h>
 #include <rex/hid/input_driver.h>
 #include <rex/hid/pad.h>
+#include <rex/chrono.h>
 #include <rex/logging/log_category.h>
+#include <rex/settings_registry.h>
 
 #include "genrex_input_script_parse.h"
+#include "genrex_memtool.h"
 
 namespace genrex {
 namespace {
@@ -104,6 +107,7 @@ class ScriptInputDriver final : public rex::hid::IInputDriver {
     if (!(id == kScriptPad)) {
       return std::unexpected(rex::Error(rex::ErrorCategory::kNotFound, "pad desconhecido"));
     }
+    memtool::ApplyFreezes();
     const double t = std::chrono::duration<double>(Clock::now() - start_).count();
     std::lock_guard lock(mutex_);
     if (!live_path_.empty() && t - last_live_poll_ >= 0.05) {
@@ -157,7 +161,52 @@ class ScriptInputDriver final : public rex::hid::IInputDriver {
     if (end == std::string::npos) return;  // linha ainda incompleta
     chunk.resize(end + 1);
     live_offset_ += static_cast<std::streamoff>(chunk.size());
-    auto parsed = script::Parse(chunk);
+    // Comandos de controle (não são eventos do controle):
+    //   speed <fator>        relógio do jogo e vblank a <fator> (0.1 = câmera lenta 10x)
+    //   set <nome> <valor>   muda uma configuração do runtime (REX_SETTINGS().SetText)
+    //   mem <comando>        ferramenta de memória (genrex_memtool.h)
+    std::string pad_lines;
+    std::istringstream lines(chunk);
+    for (std::string line; std::getline(lines, line);) {
+      std::istringstream words(line);
+      std::string verb;
+      words >> verb;
+      if (verb == "speed") {
+        double factor = 0.0;
+        if (!(words >> factor) || factor < 0.05 || factor > 4.0) {
+          REXHID_WARN("script ao vivo: speed exige fator entre 0.05 e 4: {}", line);
+          continue;
+        }
+        rex::Clock::SetGuestTimeScalar(factor);
+        auto r = REX_SETTINGS().SetText("gpu.vblank_rate", std::format("{}", 60.0 * factor));
+        REXHID_INFO("script: speed {} (vblank {} Hz){}", factor, 60.0 * factor,
+                    r ? "" : " — vblank recusado: " + r.error().message);
+        continue;
+      }
+      if (verb == "mem") {
+        std::string rest;
+        std::getline(words, rest);
+        const size_t first = rest.find_first_not_of(' ');
+        memtool::Command(first == std::string::npos ? std::string() : rest.substr(first));
+        continue;
+      }
+      if (verb == "set") {
+        std::string name, value;
+        words >> name;
+        std::getline(words, value);
+        value.erase(0, value.find_first_not_of(' '));
+        auto r = REX_SETTINGS().SetText(name, value);
+        if (r) {
+          REXHID_INFO("script: set {} = {}", name, value);
+        } else {
+          REXHID_WARN("script: set {} = {} recusado: {}", name, value, r.error().message);
+        }
+        continue;
+      }
+      pad_lines += line;
+      pad_lines += '\n';
+    }
+    auto parsed = script::Parse(pad_lines);
     if (!parsed.error.empty()) {
       REXHID_WARN("script ao vivo: {} (bloco ignorado)", parsed.error);
       return;
