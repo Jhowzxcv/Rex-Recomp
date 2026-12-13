@@ -198,8 +198,12 @@ Só entra aqui o que foi executado, com data, comando e resultado real.
 ### T-020 Ritmo e Release (2026-12-13)
 - Driver "script" registra leituras de controle por segundo (o jogo lê uma vez
   por quadro; a 5% de velocidade as leituras caem junto, então seguem o laço do
-  jogo). `tests/input/perf_skydive.txt`, 130 s: RelWithDebInfo 60,0/s estável
-  do menu a 70 s de gameplay; Release (`-O` máximo, 69,5 MB) idem, sem crash,
+  jogo). Primeira versão de `tests/input/perf_skydive.txt` (START em 26/30 s):
+  RelWithDebInfo e Release ficaram na tela de título (o título aparece em ~22 s,
+  mas só aceita START mais tarde) — 60,0/s ali, sem crash. Roteiro corrigido
+  (START em 30/35/40 s, A em 45 s): Release (`-O` máximo, 69,5 MB) abriu o menu
+  aos 40 s (leitura de `Revision.ini` no log), Continue, gameplay confirmado por
+  screenshot aos ~80 s; 59,2–60,0 leituras/s do menu ao fim (140 s), sem crash,
   sem chamada não implementada.
 - P-001 (fetch constant inválida): tela de middleware sem a opção é idêntica à
   do Xenia com a opção ligada — sem efeito visível no boot.
