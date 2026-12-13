@@ -2,25 +2,19 @@
 
 ## Estado atual (topo sempre atualizado)
 
-- **Fase:** 0 — Preflight, quase concluída.
-- **B-002 fechado** (VS 18.13 + Clang 22.1.3 + Windows SDK 26100).
-- **ReXGlue SDK 0.14.0 compilado e instalado** (Release/Debug/RelWithDebInfo,
-  0 erros); testes do SDK 2738/2740 — as 2 falhas são do ambiente (2
-  controles de Xbox 360 conectados), ver T-008. Toolchain pronto para a Fase 3.
-- **B-001 em andamento:** o proprietário está baixando um pacote do jogo
-  (RAR com senha, cópia de varejo "", ) para
-  `C:\GenRexGame\`.  Antes de qualquer uso:
-  `scripts/scan-game-archive.ps1` (Defender + inspeção) e
-  `inspect_game.py` contra o dump verificado do Redump (disc 56124).
-- **Pipeline pronto e testado sem o jogo** (T-009 a T-012), na ordem de uso:
-  1. `scripts/scan-game-archive.ps1 -Archive <rar> -Password <senha>`
-  2. `scripts/prepare-assets.ps1 -Source C:\GenRexGame\extract` (vfs dump do SDK)
+- **Fase:** 0 concluída; início das Fases 1 (Xenia), 2 (Ghidra) e 3 (recompilação).
+- **B-001 e B-002 fechados.** Jogo em `assets/` (178 arquivos, 3,65 GiB):
+  cópia de varejo verificado (T-014) — ressalva em B-001.
+  XEX: Title ID `415608AD`, Media ID `5C2E8DF3`, v0.0.0.2, XDK 20764,
+  `EngineNative.exe`; Bink + FMOD Ex (FSB4).
+- **ReXGlue SDK 0.14.0 compilado e instalado**; testes do SDK 2738/2740 (T-008).
+- **Pipeline** (T-009 a T-013), na ordem de uso:
+  1. `scripts/scan-game-archive.ps1` ✔  2. `scripts/prepare-assets.ps1` ✔
   3. `scripts/run-xenia-baseline.ps1` (Fase 1)
   4. `scripts/init-project.ps1` → `scripts/codegen.ps1 -Apply` (Fase 3)
   5. `scripts/build-game.ps1` → `scripts/run-game.ps1 -Seconds 60`
-  - Fase 2 em paralelo: `scripts/ghidra-analyze.ps1` (funções/strings/seções)
-- **Próximo:** assim que o download terminar, executar 1→2, registrar
-  Title/Media ID e hashes, e seguir as fases.
+  - Fase 2: `scripts/ghidra-analyze.ps1` (funções/strings/seções)
+- **Próximo:** referência no Xenia, Ghidra, `init` + codegen + build.
 
 ## Diário
 
@@ -67,3 +61,12 @@
   `scripts/ghidra/ExportProgramInfo.java` testados (T-013); o `functions.csv`
   alimenta o `codegen_errors.py` para alvos de `b`.
 - Download às 08:01: 2,24 GB de 3,55 GB (~0,13 MB/s).
+- Download concluído às 13:39 (RAR 3.554.914.928 bytes). Definições do
+  Defender atualizadas (1.465.80.0) antes da varredura.
+- `scan-game-archive.ps1`: **APROVADO** — Defender sem ameaças no RAR e na
+  pasta extraída, CRC ok, 181 arquivos, nenhum executável Windows; só 3
+  atalhos `.url` do pacote (ignorados). Relatório `logs/scan/scan-20261213-134014.md`.
+- O pacote é a pasta do disco já extraída (não ISO). `prepare-assets.ps1`
+  copiou 178 arquivos para `assets/`; XEX de varejo íntegro, Title ID
+  `415608AD`, Media ID `5C2E8DF3`, v0.0.0.2. B-001 fechado com ressalva
+  (cópia de varejo). Fatos do XEX em `docs/REVERSE_ENGINEERING.md`.

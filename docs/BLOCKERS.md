@@ -3,9 +3,19 @@
 Só entra aqui o que depende de uma ação do proprietário (ou de terceiros).
 Cada item diz exatamente o que fazer e como validar.
 
-## B-001 — Arquivos originais do jogo (EM ANDAMENTO, 2026-12-13)
+## B-001 — Arquivos originais do jogo (FECHADO com ressalva, 2026-12-13)
 
-**Atualização 13/12:** o proprietário está baixando, por conta própria, um
+**Fechamento 13/12 13:41:** download concluído; varredura aprovada (Defender
+antes e depois da extração, integridade do RAR, nenhum executável Windows);
+`default.xex` de varejo íntegro, Title ID `415608AD`, Media ID `5C2E8DF3`,
+versão 0.0.0.2 = versão base do XeMID do Redump. Arquivos em `assets/`
+(T-014, `docs/REVERSE_ENGINEERING.md` § "Cópia em uso"). **Ressalva
+permanente:** a cópia é um cópia de varejo, não um dump do disco do
+proprietário; o pacote é a pasta extraída, sem como comparar com os hashes de
+disco do Redump. Se o proprietário fizer o dump do próprio disco, trocar e
+comparar o `default.xex` e os dados pelo SHA-256.
+
+**Atualização 13/12 (início):** o proprietário está baixando, por conta própria, um
 pacote do jogo de terceiros (RAR com senha, pacote "", )
 para `C:\GenRexGame\`. 
 assim. Ao terminar: `scan-game-archive.ps1` (Defender + estrutura + assinaturas)

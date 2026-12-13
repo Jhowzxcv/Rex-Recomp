@@ -12,8 +12,13 @@ evidência verificada por mim (fonte primária ou leitura do próprio arquivo).
 | Desenvolvedora / Publicadora | Virtuos / Activision | enunciado do projeto |
 | Title ID | `415608AD` | **confirmado** — `xenia-project/game-compatibility#1911` |
 | GUID do Marketplace | `66acd000-77fe-1000-9115-d802415608ad` | **confirmado** — link na mesma issue |
-| Media ID | desconhecido | ler do `default.xex` (`inspect_game.py`) |
-| Versão do executável / XDK | desconhecido | idem (execution info + static libraries) |
+| Media ID | `5C2E8DF3` | **confirmado** — execution info do `default.xex` (`inspect_game.py`) |
+| Versão do executável | `0.0.0.2` (base `0.0.0.2`), disco 1/1 | **confirmado** — idem; bate com o "02" (versão base) do XeMID `AV222101W02X11` |
+| XDK / compilador | XDK 2.0.20764.0 (XAPILIB, XBOXKRNL, D3D9, D3DX9, XAUDIO2 .9, XAPOBA, XMP, XNET, XWMAD, XGRAPHC, XMCORE, XMIC); LINK 10.0.11886, C1/C2 16.0.11886 (VS 2010) | **confirmado** — static libraries |
+| Nome PE original | `EngineNative.exe` | **confirmado** — optional header ORIGINAL_PE_NAME |
+| Imagem | base `0x82000000`, tamanho `0x01320000`, entry point `0x824499B8`, pilha padrão `0x80000`, TLS 64 slots | **confirmado** — headers |
+| Importações | `xam.xex` 258 registros, `xboxkrnl.exe` 331 (versão `0x20511C00`, mínima `0x20351F00`) | **confirmado** — headers |
+| Formato do XEX | cifra normal (varejo), compressão básica; região `0xFFFFFFFF`; mídia permitida `0x00000004` | **confirmado** — sem sinal de XEX descifrado/alterado |
 | Discos | 1 | **confirmado** — Redump (ver abaixo) |
 | Formato | XGD2, DVD-9, layerbreak 1913760 | **confirmado** — Redump |
 | Serial / região | AV-2221, USA + Europe; idiomas en/fr/de/it/es | **confirmado** — Redump |
@@ -40,14 +45,43 @@ original media [!]", última modificação 2025-11-29), lida em 2026-12-13.
 Uma ISO "xiso" (só a partição do jogo, aparada) não bate com esses hashes
 mesmo sendo íntegra; nesse caso a prova é o XEX (ver procedimentos).
 
+## Cópia em uso (2026-12-13)
+
+- **Procedência:** pacote de terceiros (pacote "", RAR com senha,
+  baixado pelo proprietário ). 
+  os hashes do Redump (disco inteiro) não podem ser comparados; a identidade
+  vem do XEX (Title ID, Media ID, versão base = XeMID, cifra de varejo intacta).
+- RAR: 3.554.914.928 bytes, SHA-256
+  `(omitido)`.
+  Varredura aprovada (T-014). Os 3 atalhos `.url` do pacote ficaram de fora.
+- `assets/`: 178 arquivos, 3.922.300.919 bytes; inventário com SHA-256 em
+  `logs/assets/files-20261213-134142.csv`.
+
+| Arquivo | Tamanho | SHA-256 |
+|---|---:|---|
+| `default.xex` | 19.382.272 | `03388e089bd4f3c09fb89273f3a3b91885e4cc9041a26cfcfcf2267a75d17e92` |
+| `Data.dat` | 1.001.784.114 | `85dd947f11c6b39c56e9251df2f59adc39c712cf485667193ecbedeb21ed4cf1` |
+| `Data.pak` | 4.916.245 | `476c250da8afbb3e1d645fb6165d8276389f6a61c695d18da3bae11463c76cdc` |
+| `charset.dds` | 1.048.704 | `a986c7f1c17ecf230778cf17a68948c8c248b92f875ae654ccb89e105e4b2c06` |
+| `nxeart` (STFS PIRS, arte do painel) | 1.998.848 | `c4af2f26b1a5f73e8e39494f53399666644c0374dfa8e19ddc6aa57f4b55d971` |
+
+Conteúdo do disco: `Movie/` 40 vídeos `.bik` (1,2 GB), `Sound/` 23 `.fsb`
+comuns + 22 por idioma (English, French, German, Italian, Spanish),
+`Data.dat` (pacote de dados de 955 MB), `Data.pak` (índice/boot; o cabeçalho
+contém a string `boot_sta...`).
+
 ## Tecnologia (hipóteses a confirmar na Fase 2)
 
 - **PhysX:** **confirmado** como tecnologia do jogo pelo rótulo
   `tech-physics-physx` da issue #1911. Versão desconhecida.
-- **Engine:** desconhecida. Hipótese: tecnologia própria da Virtuos (o jogo
-  saiu para Wii/3DS, onde UE3 não roda). Não presumir.
-- **Vídeo (Bink?), áudio (XACT/XMA/Wwise/FMOD?), UI (Scaleform?):**
-  desconhecidos — verificar extensões dos arquivos do disco e bibliotecas
+- **Engine:** desconhecida. Nome PE original `EngineNative.exe`. Hipótese:
+  tecnologia própria da Virtuos (o jogo saiu para Wii/3DS, onde UE3 não roda).
+  Não presumir.
+- **Vídeo:** **Bink** — confirmado (40 arquivos `.bik`, assinatura `BIKi`).
+- **Áudio:** **FMOD Ex** — confirmado pelo formato (`.fsb` com assinatura
+  `FSB4`); o XEX também liga XAUDIO2/XAPOBA/XWMAD/XMCORE do XDK (FMOD no 360
+  sai por XAudio2). Codec das amostras (XMA/PCM/ADPCM) a ver.
+- **UI (Scaleform?):** desconhecido — verificar strings e bibliotecas
   estáticas do XEX.
 
 ## Comportamento conhecido no Xenia (issue #1911, Xenia master `3f817fb24`, 2022)

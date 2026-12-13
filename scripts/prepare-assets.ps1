@@ -128,7 +128,7 @@ $files | ForEach-Object {
         size   = $_.Length
         sha256 = (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
     }
-} | Export-Csv -LiteralPath $csv -NoTypeInformation -Encoding utf8
+} | Export-Csv -LiteralPath $csv -Encoding utf8
 $byExt = $files | Group-Object { if ($_.Extension) { $_.Extension.ToLowerInvariant() } else { '(sem)' } } |
     Sort-Object { ($_.Group | Measure-Object Length -Sum).Sum } -Descending |
     Select-Object @{n='ext';e={$_.Name}}, Count, @{n='MB';e={[Math]::Round((($_.Group | Measure-Object Length -Sum).Sum)/1MB,1)}}

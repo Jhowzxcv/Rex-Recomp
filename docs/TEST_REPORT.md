@@ -112,3 +112,17 @@ Só entra aqui o que foi executado, com data, comando e resultado real.
 - `codegen_errors.py` com `functions.csv`: teste novo
   `test_ghidra_resolves_b_targets` (função aninhada → vence a menor; endereço
   fora de função → nenhum; nada é escrito sem `--apply-ghidra`). Python: **12/12**.
+
+### T-014 Verificação e preparação da cópia do jogo (2026-12-13)
+- `scan-game-archive.ps1` no RAR do pacote (SHA-256 `(omitido)`),
+  Defender 1.465.80.0: pacote sem ameaças; listagem sem caminho perigoso,
+  link ou extensão dupla; `7z t` "Everything is Ok" (181 arquivos,
+  3.922.301.113 bytes); extração isolada em `C:\GenRexGame\extract`;
+  assinatura real de cada arquivo: XEX2, FSB4, BIKi, DDS, PIRS, dados — nenhum
+  PE/LNK/script; Defender na pasta extraída sem ameaças. **APROVADO**
+  (`logs/scan/scan-20261213-134014.md`).
+- `prepare-assets.ps1 -Source <pasta do jogo>`: 178 arquivos copiados
+  (robocopy sem falhas), `default.xex` conferido (Title ID `415608AD`, Media ID
+  `5C2E8DF3`, versão 0.0.0.2, entry `0x824499B8`), inventário SHA-256
+  `logs/assets/files-20261213-134142.csv`. Saída 0.
+- `check-env.ps1`: pronto (código 0); só aviso de disco (38,6 GB livres).
