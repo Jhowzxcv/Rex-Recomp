@@ -61,7 +61,18 @@ O `CMakeLists.txt`, o `CMakePresets.json`, o `genrex_manifest.toml` e
 - VS 2026 Build Tools: `scripts/install-vs-buildtools.ps1` — roda o
   proprietário (licença + UAC).
 - Identificar arquivos do jogo: `py -3.13 -I scripts/inspect_game.py <xex|pasta|iso>`.
-- Testes próprios: `py -3.13 -I -m unittest discover -s tests -v`.
+- Pipeline do jogo (todos com log em `logs/<área>/`; funções comuns em
+  `scripts/lib/common.ps1`):
+  1. `scripts/scan-game-archive.ps1 -Archive <pacote> [-Password ...]` — Defender + estrutura;
+  2. `scripts/prepare-assets.ps1 -Source <iso|pasta>` — `rexglue vfs dump` → `assets/`;
+  3. `scripts/run-xenia-baseline.ps1 [-Seconds N]` — referência no Xenia;
+  4. `scripts/init-project.ps1` — `rexglue init` (uma vez);
+  5. `scripts/codegen.ps1 [-Apply]` — codegen isolado; `-Apply` declara alvos de
+     `bl` em `config/functions.toml` (D-012);
+  6. `scripts/build-game.ps1 [-Config Debug]` → `scripts/run-game.ps1 [-Seconds N]`.
+- SDK: `scripts/build-sdk.ps1` (instala em `third_party/rexglue-sdk/out/install`).
+- Testes próprios: `py -3.13 -I -m unittest discover -s tests -v` e
+  `pwsh -NoProfile -File tests/test_prepare_assets.ps1`.
 - Xenia Canary (só referência): `C:\Emuladores\Xenia\xenia_canary.exe`.
 
 ## Ciclo de trabalho

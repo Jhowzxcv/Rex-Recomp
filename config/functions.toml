@@ -1,0 +1,7 @@
+# Funções que a análise do codegen não encontra sozinha.
+# Incluído pelo genrex_manifest.toml ([entrypoint].includes). Formato:
+# docs/site/pages/reference/manifest.md, seção [functions].
+# Entradas "{}" vieram de alvos de `bl` (início de função por definição),
+# acrescentadas por scripts/codegen_errors.py --apply; o comentário guarda a origem.
+
+[functions]

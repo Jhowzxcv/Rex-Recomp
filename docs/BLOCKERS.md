@@ -3,7 +3,14 @@
 Só entra aqui o que depende de uma ação do proprietário (ou de terceiros).
 Cada item diz exatamente o que fazer e como validar.
 
-## B-001 — Arquivos originais do jogo (ABERTO, 2026-12-13)
+## B-001 — Arquivos originais do jogo (EM ANDAMENTO, 2026-12-13)
+
+**Atualização 13/12:** o proprietário está baixando, por conta própria, um
+pacote do jogo de terceiros (RAR com senha, pacote "", )
+para `C:\GenRexGame\`. 
+assim. Ao terminar: `scan-game-archive.ps1` (Defender + estrutura + assinaturas)
+→ `inspect_game.py` contra o Redump 56124 → `prepare-assets.ps1`. Se qualquer
+etapa reprovar, nada é usado e o relatório volta para o proprietário.
 
 **Situação:** nenhuma cópia em disco (busca completa em `C:`: nenhum `.xex`,
 ISO de Xbox 360 nem contêiner GOD/STFS). Não baixamos o jogo da internet:
@@ -66,6 +73,9 @@ assinatura da Microsoft e abre o instalador com MSVC x64, Windows 11 SDK
 
 ## Riscos sem dono externo (acompanhar)
 
-- **Espaço em disco:** 64 GB livres em `C:`. Estimativa: VS ~10 GB, jogo
-  ~8 GB (×2 se vier ISO + pasta), SDK+build Debug do jogo 15–25 GB. Cabe, com
-  pouca folga; limpar `tools/_downloads` (~630 MB) depois do setup.
+- **Espaço em disco:** ~45 GB livres em `C:` após VS e SDK (13/12). Pela
+  frente: RAR 3,6 GB + imagem extraída (até 7,8 GB) + `assets/` (até 7,8 GB) +
+  build Debug do jogo com o SDK junto (estimativa 15–25 GB). Cabe com pouca
+  folga. Se apertar: usar a ISO como `game_root` sem extrair (D-011) e/ou
+  apagar o RAR depois de validado (decisão do proprietário); limpar
+  `tools/_downloads` (~630 MB).

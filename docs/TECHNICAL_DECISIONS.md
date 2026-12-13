@@ -105,3 +105,34 @@ Clones só sob demanda em `references/` (gitignored), com o commit anotado aqui.
   modelos Claude do agy para revisão cruzada.
 - Resultado de agente só entra depois de revisão + teste do Lead
   (ver `AGENTS.md`).
+
+## D-011 — Assets extraídos com o extrator do próprio SDK (2026-12-13)
+- **Escolha:** `scripts/prepare-assets.ps1` extrai a imagem com
+  `rexglue vfs dump` (GDFX/STFS/SVOD do SDK, BSD-3) para `assets/`, confere o
+  `default.xex` (XEX2, Title ID `415608AD`) e grava inventário com SHA-256 de
+  cada arquivo em `logs/assets/`. Aceita também pasta já extraída.
+- **Motivo:** um extrator só (o mesmo VFS que o runtime usa); pasta solta
+  facilita a Fase 2 (formatos dos arquivos) e o Xenia; `rexglue init` exige o
+  XEX dentro da raiz do jogo.
+- **Alternativa guardada:** o manifesto e o runtime aceitam a própria ISO como
+  `game_root` (`manifest.md:59-63`, `title.game_root`), sem extrair. Usar se o
+  disco apertar (a extração ocupa ~o tamanho da imagem).
+
+## D-012 — Funções extras num include próprio (2026-12-13)
+- `config/functions.toml` (versionado) entra em `[entrypoint].includes`; o
+  manifesto gerado pelo `init` fica quase intocado.
+- `scripts/codegen_errors.py --apply` acrescenta **só** alvos de `bl` com
+  "has a target in no function" (início de função por definição,
+  `getting-started.md` "Fix Analysis Errors"). Alvos de `b`, millicode e
+  "has no CallEdge" exigem revisão no disassembler — nada de `--force`.
+- `scripts/codegen.ps1 -Apply` repete codegen → aplicar até passar ou sobrar
+  só revisão manual.
+
+## D-013 — Pastas de execução fora do build (2026-12-13)
+- `scripts/run-game.ps1`: `app.log_root` = `logs/run/<data>-<config>/`,
+  `app.user_root` = `saves/user`, `app.cache_root` = `saves/cache`
+  (gitignored), para saves e cache sobreviverem a rebuilds e à troca de
+  Debug/Release. `-Seconds N` encerra o processo para testes de fumaça.
+- `scripts/run-xenia-baseline.ps1`: só opções de linha de comando; saves e
+  cache do Xenia em `saves/xenia/`; a configuração do usuário é copiada antes e
+  restaurada se o Xenia a regravar.

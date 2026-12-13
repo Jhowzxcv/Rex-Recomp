@@ -5,7 +5,7 @@ evidência registrada em `docs/TEST_REPORT.md`.
 
 | Fase | Objetivo | Critério de saída | Estado |
 |---|---|---|---|
-| 0 Preflight | CLIs, ambiente, arquivos do jogo, pesquisa, estrutura | `scripts/check-env.ps1` = 0; `assets/default.xex` validado (Title ID `415608AD`); documentos criados | **em andamento**, bloqueado por B-001 e B-002 |
+| 0 Preflight | CLIs, ambiente, arquivos do jogo, pesquisa, estrutura | `scripts/check-env.ps1` = 0; `assets/default.xex` validado (Title ID `415608AD`); documentos criados | **em andamento**: B-002 fechado; falta B-001 (jogo baixando). Scripts das Fases 1–3 prontos e testados sem o jogo |
 | 1 Baseline no Xenia | Referência comportamental | Boot, menus, 1ª missão, áudio, saves registrados com logs/capturas em `docs/GAME_COMPATIBILITY.md` | pendente |
 | 2 Análise binária | Conhecer o XEX | Cabeçalho, imports, libs estáticas (XDK/PhysX), módulos extras, `.pdata`, jump tables, engine identificada com evidência em `docs/REVERSE_ENGINEERING.md` | pendente |
 | 3 Recompilação inicial | Primeira build x86-64 | `rexglue init` + codegen sem erros de validação (sem `--force`); `genrex.exe` Debug linka | pendente |

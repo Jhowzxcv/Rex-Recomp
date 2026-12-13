@@ -62,3 +62,39 @@ Só entra aqui o que foi executado, com data, comando e resultado real.
   que o SDL também enumera. É dependência do ambiente, não defeito do SDK.
   Para confirmar sem os controles: desconectá-los e rodar
   `ctest -C Release -R sdl3` em `out/build/win-amd64`.
+
+### T-009 Testes próprios em Python (`py -3.13 -I -m unittest discover -s tests`)
+- **11/11 ok.** Novos: `test_synthetic_gdfx_layout` (ISO GDFX sintética com
+  descritor no setor 32 e árvore de diretórios lida de volta igual à de
+  origem) e `test_codegen_errors.py` (5 casos: relatório no formato de
+  `analyze.cpp`/`phase_validate.cpp` com prefixo do logger; só alvos de `bl`
+  "has a target in no function" viram entrada automática; `b`, millicode e
+  "has no CallEdge" vão para revisão; o último relatório do log vale; `--apply`
+  gera TOML válido e é idempotente; chave hex sem `0x` conta como existente).
+
+### T-010 Preparação de assets (`tests/test_prepare_assets.ps1`)
+- Integração com o **`rexglue vfs dump` real do SDK** e ISOs sintéticas
+  (`tests/synthetic.py`, nada do jogo): **11/11 verificações ok** —
+  ISO com Title ID `415608AD` → saída 0, `default.xex` e `media/` extraídos,
+  `media/big.bin` byte a byte igual; Title ID diferente → saída 2; destino já
+  ocupado → saída 1 sem tocar no arquivo existente; pasta já extraída → cópia
+  com saída 0. Logs do teste vão para pasta temporária (`GENREX_LOG_ROOT`).
+- Também: `rexglue vfs dump` na fixture do SDK
+  (`tests/fixtures/filesystem/gdfx.iso`): 5 nós, 3 arquivos extraídos.
+
+### T-011 `rexglue init` com XEX sintético (pasta temporária)
+- O `init` aceita o XEX sintético (lê só o cabeçalho) e gera `CMakeLists.txt`,
+  `CMakePresets.json`, `genrex_manifest.toml`, `src/main.cpp`,
+  `src/genrex_hooks.cpp`. Fora do repositório ele **não** grava `REXSDK_DIR`
+  (só sugere `-DREXSDK_DIR=...`), confirmando a regra de
+  `init_command.cpp:223-231`: dentro do repositório, com o `rexglue.exe` do
+  build do submódulo, o caminho relativo `third_party/rexglue-sdk` entra nos
+  presets (D-002).
+- A edição de `[entrypoint].includes = []` → `["config/functions.toml"]` feita
+  por `init-project.ps1` foi aplicada ao manifesto gerado e conferida.
+
+### T-012 Sessão de referência no Xenia (`scripts/run-xenia-baseline.ps1`)
+- Teste de fumaça com XEX sintético, `--headless=true`, limite de 15 s: log
+  gravado na pasta da sessão, `content_root`/`cache_root` desviados para
+  `saves/xenia/`, `xenia-canary.config.toml` do usuário com o mesmo SHA-256
+  antes e depois. O resumo ignora o despejo de configuração do início do log.

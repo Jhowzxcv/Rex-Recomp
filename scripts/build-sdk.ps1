@@ -24,27 +24,14 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+. "$PSScriptRoot\lib\common.ps1"
 # Via "pwsh -File", "-Config Debug,Release" chega como um texto só.
 $Config = @($Config -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ })
-$Root  = Split-Path -Parent $PSScriptRoot
+$Root  = Get-GenRexRoot
 $Sdk   = Join-Path $Root 'third_party\rexglue-sdk'
-$Tools = Join-Path $Root 'tools'
-$LogDir = Join-Path $Root 'logs\build'
-New-Item -ItemType Directory -Force -Path $LogDir | Out-Null
+$LogDir = Get-GenRexLogDir 'build'
 
-$vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
-$vs = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
-if (-not $vs) { throw 'VS 2026 com MSVC x64 não encontrado (scripts/install-vs-buildtools.ps1).' }
-& (Join-Path $vs 'Common7\Tools\Launch-VsDevShell.ps1') -Arch amd64 -HostArch amd64 -SkipAutomaticLocation | Out-Null
-
-$llvm = Join-Path $vs 'VC\Tools\Llvm\x64\bin'
-$env:PATH = "$Tools\cmake\bin;$Tools\ninja;$llvm;" + $env:PATH
-$env:CMAKE_BUILD_PARALLEL_LEVEL = "$Jobs"
-
-Write-Host "cmake : $((cmake --version | Select-Object -First 1))"
-Write-Host "ninja : $(ninja --version)"
-Write-Host "clang : $((clang++ --version | Select-Object -First 1))"
-Write-Host "jobs  : $Jobs"
+Enter-GenRexDevShell -Jobs $Jobs | Format-List | Out-String | Write-Host
 
 Set-Location $Sdk
 $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'

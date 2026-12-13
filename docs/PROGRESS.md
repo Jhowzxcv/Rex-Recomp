@@ -12,8 +12,14 @@
   `C:\GenRexGame\`.  Antes de qualquer uso:
   `scripts/scan-game-archive.ps1` (Defender + inspeção) e
   `inspect_game.py` contra o dump verificado do Redump (disc 56124).
-- **Depois:** registrar Title/Media ID e hashes, baseline no Xenia (Fase 1),
-  análise binária (Fase 2), `rexglue init` (Fase 3).
+- **Pipeline pronto e testado sem o jogo** (T-009 a T-012), na ordem de uso:
+  1. `scripts/scan-game-archive.ps1 -Archive <rar> -Password <senha>`
+  2. `scripts/prepare-assets.ps1 -Source C:\GenRexGame\extract` (vfs dump do SDK)
+  3. `scripts/run-xenia-baseline.ps1` (Fase 1)
+  4. `scripts/init-project.ps1` → `scripts/codegen.ps1 -Apply` (Fase 3)
+  5. `scripts/build-game.ps1` → `scripts/run-game.ps1 -Seconds 60`
+- **Próximo:** assim que o download terminar, executar 1→2, registrar
+  Title/Media ID e hashes, e seguir as fases.
 
 ## Diário
 
@@ -46,3 +52,12 @@
   Testes do SDK: 2738/2740 (T-008).
 - Download do jogo  parado em ~1,1 GB de 3,55 GB por volta das 05:40;
   avisado o proprietário.
+- Download retomado devagar (1,8 GB às 07:00, 1,9 GB às 07:20; 0,04–0,24 MB/s).
+  
+- Preparação sem o jogo (pedido do proprietário: "deixa pronto o que puder"):
+  `scripts/lib/common.ps1` (Developer Shell, rexglue, logs), 
+  `prepare-assets.ps1`, `init-project.ps1`, `codegen.ps1` +
+  `codegen_errors.py`, `build-game.ps1`, `run-game.ps1`,
+  `run-xenia-baseline.ps1`; `config/functions.toml` (include do manifesto);
+  `tests/synthetic.py` (XEX2 e ISO GDFX sintéticos). Decisões D-011 a D-013,
+  testes T-009 a T-012.
