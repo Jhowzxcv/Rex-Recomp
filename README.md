@@ -13,6 +13,8 @@ Autor: **Jhowzxcv** ([github.com/Jhowzxcv](https://github.com/Jhowzxcv)).
 
 Fase 3: o jogo recompilado compila e chega à tela de título. Ver `docs/PROGRESS.md` e `docs/ROADMAP.md`.
 
+Instalação, build e como jogar: **[docs/INSTALL.md](docs/INSTALL.md)**. Para jogar já com o build pronto: `jogar.bat`.
+
 ## Requisitos (Windows)
 
 | Item | Versão | Como instalar |

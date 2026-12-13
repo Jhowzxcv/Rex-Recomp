@@ -1,0 +1,72 @@
+# Instalação e execução
+
+Port nativo Windows x86-64 de *Generator Rex: Agent of Providence* (Xbox 360) por
+recompilação estática do `default.xex` sobre o ReXGlue SDK. Autor: **Jhowzxcv**.
+
+> O repositório não contém nada do jogo, e o executável gerado é derivado do XEX
+> original: `assets/`, `generated/`, `out/` e `dist/` ficam só na sua máquina.
+> Use uma cópia do seu disco de varejo (Title ID `415608AD`).
+
+## Requisitos
+
+| Item | Versão | Como obter |
+|---|---|---|
+| Windows 10/11 x64, GPU com Direct3D 12 | — | — |
+| Visual Studio 2026 Build Tools (MSVC x64, Windows SDK 26100, Clang) | 18.x / Clang ≥ 22 | `scripts/install-vs-buildtools.ps1` (pede UAC e a licença) |
+| CMake, Ninja, 7-Zip, Ghidra, JDK 25 (portáteis, hash conferido) | fixados | `scripts/setup-toolchain.ps1` |
+| Python | 3.13 (`py -3.13`) | python.org |
+| PowerShell | 7 (`pwsh`) | Microsoft Store / winget |
+| ReXGlue SDK | v0.14.0 | submódulo: `git submodule update --init --recursive` |
+| Espaço livre | ~40 GB (jogo 3,7 GB + build) | — |
+
+`pwsh scripts/check-env.ps1` confere tudo (código 0 = pronto).
+
+## Passo a passo
+
+```powershell
+pwsh scripts/setup-toolchain.ps1        # ferramentas portáteis em tools/
+pwsh scripts/build-sdk.ps1              # compila e instala o ReXGlue SDK
+pwsh scripts/prepare-assets.ps1 -Source <pasta do disco ou .iso>   # jogo -> assets/
+pwsh scripts/init-project.ps1           # só na primeira vez (já feito neste repositório)
+pwsh scripts/codegen.ps1                # PowerPC -> C++ (generated/), com checagem
+pwsh scripts/build-game.ps1 -Config Release
+pwsh scripts/package-dist.ps1           # opcional: dist/genrex/ pronto para jogar
+```
+
+Se o pacote do jogo vier compactado de terceiros, passe-o antes por
+`scripts/scan-game-archive.ps1` (Defender + estrutura + assinaturas).
+
+## Jogar
+
+- **No repositório:** `jogar.bat` (tela cheia, controle físico e teclado;
+  `jogar.bat -Windowed` para janela 1280×720). Saves em `saves/user/`.
+- **Pacote:** `dist/genrex/jogar.bat` — saves em `dist/genrex/user/`, logs em
+  `dist/genrex/logs/`, configuração em `dist/genrex/genrex.toml`.
+
+Controles: controle de Xbox 360/One (SDL3 + XInput, vibração). Teclado: WASD
+analógico esquerdo, setas analógico direito, `;`/Espaço A, `'`/Backspace B, L X,
+P Y, X/Enter START, Z/Tab BACK, Q/E gatilhos, 1/3 ombros.
+
+Teclas do runtime: **F3** sobreposição de debug, **F4** configurações (resolução,
+vsync, áudio, controles), **F7** conquistas, **`** console.
+
+Configurações úteis (linha de comando `--nome=valor` ou `genrex.toml`):
+
+| Configuração | Padrão | Uso |
+|---|---|---|
+| `ui.fullscreen` | `true` | `false` para janela |
+| `ui.resolution` | (do monitor) | `720p`, `1080p`, `1440p`, `4k` ou `LxA` |
+| `gpu.vsync` | `true` | sincronia vertical |
+| `gpu.resolution_scale_x` / `_y` | `1` | escala interna (2 = 2×); pode custar desempenho |
+| `apu.gain` | `1.0` | volume geral |
+| `hid.vibration` | `true` | vibração |
+
+## Diagnóstico
+
+Cada execução por `jogar.bat`/`run-game.ps1` grava em `logs/run/<data-hora>-<config>/`
+o log do runtime e um `run.json` com `diagnostics` (crash, chamadas não
+implementadas usadas, erros únicos). Em caso de problema, guarde essa pasta e o
+save (`saves/user/`) e descreva onde aconteceu.
+
+Problemas conhecidos e limitações: `docs/KNOWN_ISSUES.md`. Testes e ferramentas
+de teste: `docs/TESTING.md`.
