@@ -2,19 +2,18 @@
 
 ## Estado atual (topo sempre atualizado)
 
-- **Fase:** 0 concluída; início das Fases 1 (Xenia), 2 (Ghidra) e 3 (recompilação).
-- **B-001 e B-002 fechados.** Jogo em `assets/` (178 arquivos, 3,65 GiB):
-  cópia de varejo verificado (T-014) — ressalva em B-001.
-  XEX: Title ID `415608AD`, Media ID `5C2E8DF3`, v0.0.0.2, XDK 20764,
-  `EngineNative.exe`; Bink + FMOD Ex (FSB4).
-- **ReXGlue SDK 0.14.0 compilado e instalado**; testes do SDK 2738/2740 (T-008).
-- **Pipeline** (T-009 a T-013), na ordem de uso:
-  1. `scripts/scan-game-archive.ps1` ✔  2. `scripts/prepare-assets.ps1` ✔
-  3. `scripts/run-xenia-baseline.ps1` (Fase 1)
-  4. `scripts/init-project.ps1` → `scripts/codegen.ps1 -Apply` (Fase 3)
-  5. `scripts/build-game.ps1` → `scripts/run-game.ps1 -Seconds 60`
-  - Fase 2: `scripts/ghidra-analyze.ps1` (funções/strings/seções)
-- **Próximo:** referência no Xenia, Ghidra, `init` + codegen + build.
+- **Fases:** 0 e 3 concluídas; 1, 2 e 4 em andamento.
+- **O port roda nativamente:** `genrex.exe` (Debug) faz boot, toca os logos em
+  Bink, mostra o título e o menu e entra na 1ª fase (queda livre) sem crash
+  (T-017). Nenhum stub do SDK foi acionado até ali.
+- **Controle virtual por roteiro** (`--hid.drivers=script`, D-015) para testes
+  sem teclado: `run-game.ps1 -InputScript tests/input/<roteiro>.txt`.
+- Correção de codegen: tabela de salto de `sub_824D6108` (D-014); checagem
+  automática do código gerado no `codegen.ps1`.
+- Jogo em `assets/` (pacote verificado, ressalva em B-001).
+- **Próximo:** jogar a 1ª fase inteira por roteiro e conferir áudio; build
+  Release/RelWithDebInfo para desempenho; Ghidra com 8 GB (strings e
+  `autoexec_commands.txt` para pular para cada missão); matriz de missões.
 
 ## Diário
 
@@ -70,3 +69,11 @@
   copiou 178 arquivos para `assets/`; XEX de varejo íntegro, Title ID
   `415608AD`, Media ID `5C2E8DF3`, v0.0.0.2. B-001 fechado com ressalva
   (cópia de varejo). Fatos do XEX em `docs/REVERSE_ENGINEERING.md`.
+- Usuário pediu para fechar apps que consumiam RAM: fechados Opera GX, Chrome,
+  apps de terceiros
+  (RAM disponível 5,6 → 18,1 GB); Krita não fechou (pede para salvar) e ficou.
+- 1º build Debug: tabela de salto com entrada falsa (D-014) → corrigida;
+  `check_generated.py`. Build ok (T-016).
+- Driver de entrada "script" (D-015). Execução nativa até a 1ª fase (T-017).
+- Ghidra estourou o heap padrão (2 GB) na análise; `-MaxMem 8G` e nova rodada.
+- Alias do GitHub `Jhowzxcv` como autor no README e nos fontes próprios.

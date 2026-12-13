@@ -12,9 +12,9 @@ em `docs/KNOWN_ISSUES.md`).
 
 | Subsistema | Xenia Canary | Port | Evidência |
 |---|---|---|---|
-| Boot / logos | **ok** (logos Virtuos/Activision/CN, créditos de middleware; ~60 s até o título) | não testado | T-015 |
-| Menu principal | tela de título "Press START" ok; menu não testado | não testado | T-015 |
-| Vídeos / cutscenes | logos em Bink tocam | não testado | T-015 |
+| Boot / logos | **ok** (logos Virtuos/Activision/CN, créditos de middleware; ~60 s até o título) | **ok** — logos em Bink, aviso de auto-save, título em ~33 s (Debug) | T-015, T-017 |
+| Menu principal | tela de título "Press START" ok; menu não testado | **ok** — New Game / Continue / Options / Credits; Continue carrega a 1ª fase | T-015, T-017 |
+| Vídeos / cutscenes | logos em Bink tocam | logos em Bink tocam; cutscenes não testadas | T-015, T-017 |
 | Áudio (música, SFX, voz) | não testado | não testado | — |
 | Controle XInput / vibração | não testado | não testado | — |
 | Saves / checkpoints | não testado | não testado | — |
@@ -24,7 +24,8 @@ em `docs/KNOWN_ISSUES.md`).
 
 | # | Missão | Xenia Canary | Port | Evidência |
 |---|---|---|---|---|
-| — | (a preencher na Fase 1) | | | |
+| 1 | Queda livre (tutorial "Use the Left Stick to move Rex and collect the Nanites") | não testado | **boot** — fase carrega e roda ~25 s sem crash | T-017 |
+| — | (demais missões: listar pelos dados do jogo) | | | |
 
 ## Referência externa
 

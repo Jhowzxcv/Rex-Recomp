@@ -148,3 +148,29 @@ Só entra aqui o que foi executado, com data, comando e resultado real.
 - Não testado ainda: menu e gameplay (a entrada de teclado em segundo plano
   foi bloqueada porque o proprietário estava digitando — não disputei o
   teclado).
+
+### T-016 Codegen e primeiro build (2026-12-13)
+- `init-project.ps1`: projeto `genrex`, REXSDK_DIR do submódulo, 44 conquistas.
+- `codegen.ps1 -Apply`: sem erros de validação na 1ª rodada, 122.500 funções,
+  254 arquivos `.cpp` (275 MB) em ~20 s.
+- 1º build Debug parou em `genrex_recomp.242.cpp`: `goto` para rótulos fora de
+  `sub_824D6108` (tabela de salto com entrada falsa — D-014). Corrigido com
+  `config/switch_tables.toml`; `check_generated.py` confirmou 0 gotos quebrados
+  nas 122.500 funções (antes: 1 função). Build Debug ok: `genrex.exe` 97 MB,
+  0 erros, 65 avisos (SDK).
+- Testes próprios: Python 18/18; C++ (analisador do roteiro) ok.
+
+### T-017 Execução nativa: boot → menu → 1ª fase (2026-12-13)
+- `run-game.ps1 -Config Debug`, D3D12 (RTX 4060 Ti), SDL3 áudio/entrada.
+- Sem roteiro (90 s): logos, título; sem crash.
+- Com `-InputScript tests/input/title_start.txt` (controle virtual, D-015):
+  logos em Bink (CN Interactive ~10 s, Virtuos ~17 s), aviso de auto-save
+  (~25 s), título (~33 s). START em 36 s chegou antes de a tela aceitar
+  entrada; START em 40 s abriu o menu (New Game / Continue / Options /
+  Credits); A em 50 s (Continue) → tela de carregamento com dica → aos ~65 s
+  gameplay da 1ª fase (queda livre, tutorial do analógico). Encerrado pelo
+  limite de 90 s, sem crash. Capturas em
+  `logs/run/20261213-160919-Debug/*.jpg`.
+- Log: nenhum `unimplemented:` do SDK, nenhum erro de CPU/kernel; 8 avisos de
+  fetch constant inválida (P-001), 1 erro de montagem de caminho de depuração
+  (P-002).

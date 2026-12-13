@@ -147,3 +147,29 @@ Clones só sob demanda em `references/` (gitignored), com o commit anotado aqui.
 - `scripts/run-xenia-baseline.ps1`: só opções de linha de comando; saves e
   cache do Xenia em `saves/xenia/`; a configuração do usuário é copiada antes e
   restaurada se o Xenia a regravar.
+
+## D-014 — Tabela de salto declarada à mão quando a detecção erra (2026-12-13)
+
+O codegen detecta tabelas de salto (`bctr`) lendo entradas até a primeira
+inválida. Num `switch` sem verificação de limite (default `__assume(0)`), as
+entradas de valores que nunca ocorrem podem conter lixo que ainda cai numa região
+de código. Em `sub_824D6108` o caso 13 apontava para o endereço de retorno de um
+`bl` dentro de outra função, e o código gerado não compilava.
+
+Decisão: declarar a tabela em `config/switch_tables.toml` (`[[switch_tables]]`),
+com o caso falso como rótulo 0, que o codegen emite como `__builtin_trap()`. Cada
+entrada leva a prova no comentário (quadro de pilha incompatível, endereço de
+retorno etc.). `scripts/check_generated.py` roda depois de todo codegen e acha
+`goto` para rótulo inexistente nas 122.500 funções sem compilar.
+Rejeitado: `--force` (esconderia o erro) e editar `generated/` (é saída de build).
+
+## D-015 — Controle virtual por roteiro para testes (2026-12-13)
+
+Testes de menu e missão precisam de entrada reprodutível, e o teclado do
+proprietário não pode ser disputado em segundo plano. O SDK não tem chamada para
+injetar estado de controle; o caminho suportado é um driver de entrada
+(`IInputDriver`). Decisão: driver "script" num módulo de código do projeto
+(`src/genrex_input_script.cpp`, registrado em `GenrexApp::OnRegisterModules`),
+ligado só por `--hid.drivers=script`, lendo o roteiro de `GENREX_INPUT_SCRIPT`.
+Formato e uso em `docs/TESTING.md`. O analisador é cabeçalho sem estado, testado
+em C++ (`tests/run_cpp_tests.ps1`).
