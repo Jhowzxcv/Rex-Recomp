@@ -7,6 +7,7 @@
 | `py -3.13 -I -m unittest discover -s tests -v` | scripts Python (inspeção, codegen, importações, checagem do código gerado) |
 | `pwsh -NoProfile -File tests/test_prepare_assets.ps1` | extração/cópia dos arquivos do jogo com ISO sintética |
 | `pwsh -NoProfile -File tests/run_cpp_tests.ps1` | código C++ próprio sem o jogo (analisador do roteiro de entrada) |
+| `pwsh -NoProfile -File tests/test_winargs.ps1` | escape de argumentos da linha de comando (ida e volta pelo argv do CRT) |
 
 ## Roteiro de entrada (controle virtual "script")
 
