@@ -14,7 +14,8 @@ if (-not $p) { throw 'genrex.exe não apareceu' }
 't_s,working_set_mb,private_mb,handles,threads' | Set-Content -LiteralPath $Out -Encoding utf8
 while (-not $p.HasExited) {
     $p.Refresh()
-    '{0},{1:F1},{2:F1},{3},{4}' -f [int]((Get-Date) - $t0).TotalSeconds, ($p.WorkingSet64/1MB), ($p.PrivateMemorySize64/1MB), $p.HandleCount, $p.Threads.Count |
+    # Cultura invariante: em pt-BR o "F1" sai com vírgula decimal e embaralha o CSV.
+    [string]::Format([cultureinfo]::InvariantCulture, '{0},{1:F1},{2:F1},{3},{4}', [int]((Get-Date) - $t0).TotalSeconds, ($p.WorkingSet64/1MB), ($p.PrivateMemorySize64/1MB), $p.HandleCount, $p.Threads.Count) |
         Add-Content -LiteralPath $Out -Encoding utf8
     Start-Sleep -Seconds $Interval
 }

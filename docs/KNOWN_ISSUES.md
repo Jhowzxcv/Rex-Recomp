@@ -49,7 +49,7 @@ na Fase 4 com o log `unimplemented:` do runtime.
 
 | Grupo | Importações | Estado no SDK | Risco para o jogo |
 |---|---|---|---|
-| **SEH** | `RtlCaptureContext`, `RtlUnwind`, `__C_specific_handler` | só registram "unimplemented" (`xboxkrnl_rtl.cpp:717-727`) | **alto** se um `__try/__except` for disparado: o desvio para o handler não acontece |
+| **SEH** | `RtlCaptureContext`, `RtlUnwind`, `__C_specific_handler` | só registram "unimplemented" (`xboxkrnl_rtl.cpp:717-727`) | **baixo** (reavaliado 13/12): o SDK não despacha exceções do guest pelos handlers dele; numa falha de hardware o processo para de qualquer jeito (com `generate_exception_handlers` só rodam os `__finally` e a falha é relançada — `codegen/generated-code.md` § Exception Scopes). Só importa num caminho já fatal; nenhuma falha do jogo em 27 execuções |
 | Vídeo | `VdQuerySystemCommandBuffer`, `VdSetSystemCommandBuffer` | stub (`xboxkrnl_video.cpp:56,67`) | médio: buffer de comandos do sistema; ver se o jogo usa o valor devolvido |
 | Variáveis | `KeDebugMonitorData` (0x59), `KeCertMonitorData` (0x266) | sem `SetVariable` → endereço 0 | médio: o jogo pode ler o ponteiro (detecção de depurador) |
 | Conteúdo | `XamContentResolve` (só log), `XamContentInstall`, `XamContentLaunchImage` | stub | médio para saves (`XamContentResolve`) |
