@@ -174,3 +174,32 @@ Só entra aqui o que foi executado, com data, comando e resultado real.
 - Log: nenhum `unimplemented:` do SDK, nenhum erro de CPU/kernel; 8 avisos de
   fetch constant inválida (P-001), 1 erro de montagem de caminho de depuração
   (P-002).
+
+### T-018 Áudio medido (2026-12-13)
+- `out/tools/audio_peak.exe` (Core Audio, sessão do processo) durante 75 s de
+  boot → menu → gameplay (Debug): som de 10 s em diante, pico 0,65–1,01, 110 de
+  148 amostras com som. Pico > 1,0 indica clipping ocasional (a observar).
+
+### T-019 Build otimizado, cutscene, saves e conquistas (2026-12-13)
+- RelWithDebInfo: título em ~22 s (Debug: ~33 s). New Game com pasta de saves
+  vazia → carregamento com ícone de auto-save → cutscene de abertura em Bink
+  inteira → transição sozinha para a queda livre.
+- Saves: o "Continue" aparece na sessão seguinte e carrega o checkpoint — o
+  save gravado sobrevive ao fechamento do jogo.
+- Morte e reinício: tela "CONTINUE" (Restart / Quit Game); Restart volta ao
+  checkpoint com a vida cheia.
+- Conquista desbloqueada na queda livre: "Threading The Needle (15G)",
+  notificação do SDK na tela.
+- O desligamento do PC no meio do build deixou 12 `.obj` zerados
+  (`genrex_recomp.27–38`, link com símbolos indefinidos); apagados e refeitos.
+  O projeto do Ghidra também teve o `.prp` zerado; reconstruído a partir de um
+  projeto modelo (mesmo FILE_ID), sem refazer a análise.
+
+### T-020 Ritmo e Release (2026-12-13)
+- Driver "script" registra leituras de controle por segundo (o jogo lê uma vez
+  por quadro; a 5% de velocidade as leituras caem junto, então seguem o laço do
+  jogo). `tests/input/perf_skydive.txt`, 130 s: RelWithDebInfo 60,0/s estável
+  do menu a 70 s de gameplay; Release (`-O` máximo, 69,5 MB) idem, sem crash,
+  sem chamada não implementada.
+- P-001 (fetch constant inválida): tela de middleware sem a opção é idêntica à
+  do Xenia com a opção ligada — sem efeito visível no boot.

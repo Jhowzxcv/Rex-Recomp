@@ -110,6 +110,13 @@ class ScriptInputDriver final : public rex::hid::IInputDriver {
     memtool::ApplyFreezes();
     const double t = std::chrono::duration<double>(Clock::now() - start_).count();
     std::lock_guard lock(mutex_);
+    // Ritmo do jogo: ele lê o controle uma vez por quadro, então leituras/s ≈ quadros/s.
+    ++reads_;
+    if (t - last_rate_log_ >= 10.0) {
+      REXHID_INFO("script: {:.1f} leituras de controle/s (≈ quadros/s)", reads_ / (t - last_rate_log_));
+      reads_ = 0;
+      last_rate_log_ = t;
+    }
     if (!live_path_.empty() && t - last_live_poll_ >= 0.05) {
       last_live_poll_ = t;
       PollLive(t);
@@ -222,6 +229,8 @@ class ScriptInputDriver final : public rex::hid::IInputDriver {
   std::string live_path_;
   std::streamoff live_offset_ = 0;
   double last_live_poll_ = -1.0;
+  double last_rate_log_ = 0.0;
+  rex::u64 reads_ = 0;
   std::vector<script::Event> events_;
   std::vector<bool> logged_;
   Clock::time_point start_{};

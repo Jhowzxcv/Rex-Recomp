@@ -2,18 +2,19 @@
 
 ## Estado atual (topo sempre atualizado)
 
-- **Fases:** 0 e 3 concluídas; 1, 2 e 4 em andamento.
-- **O port roda nativamente:** `genrex.exe` (Debug) faz boot, toca os logos em
-  Bink, mostra o título e o menu e entra na 1ª fase (queda livre) sem crash
-  (T-017). Nenhum stub do SDK foi acionado até ali.
-- **Controle virtual por roteiro** (`--hid.drivers=script`, D-015) para testes
-  sem teclado: `run-game.ps1 -InputScript tests/input/<roteiro>.txt`.
-- Correção de codegen: tabela de salto de `sub_824D6108` (D-014); checagem
-  automática do código gerado no `codegen.ps1`.
-- Jogo em `assets/` (pacote verificado, ressalva em B-001).
-- **Próximo:** jogar a 1ª fase inteira por roteiro e conferir áudio; build
-  Release/RelWithDebInfo para desempenho; Ghidra com 8 GB (strings e
-  `autoexec_commands.txt` para pular para cada missão); matriz de missões.
+- **O port roda nativamente** em Debug, RelWithDebInfo e Release: boot, logos e
+  cutscenes em Bink, menu, New Game/Continue, gameplay da 1ª fase, morte e
+  checkpoint, saves que sobrevivem entre sessões, conquistas, áudio (medido,
+  T-018) e ritmo estável de 60 leituras de controle/s (T-020). Nenhum stub do
+  SDK acionado até aqui.
+- **Para jogar:** `jogar.bat` (tela cheia, controle físico; resumo de crash e
+  erros em `logs/run/<data>/run.json`).
+- **Testes sem teclado:** controle virtual por roteiro ou ao vivo
+  (`scripts/pad.ps1`), câmera lenta (`speed`), ferramenta de memória (`mem`) —
+  `docs/TESTING.md`.
+- **Próximo:** campanha inteira (7 missões + hubs): o proprietário jogando com
+  controle é o caminho mais rápido; em paralelo, achar a vida real para um modo
+  de teste sem morte e cobrir as fases por roteiro.
 
 ## Diário
 
@@ -77,3 +78,11 @@
 - Driver de entrada "script" (D-015). Execução nativa até a 1ª fase (T-017).
 - Ghidra estourou o heap padrão (2 GB) na análise; `-MaxMem 8G` e nova rodada.
 - Alias do GitHub `Jhowzxcv` como autor no README e nos fontes próprios.
+- 16:16 o PC desligou: repositório íntegro (`git fsck`), 12 `.obj` do
+  RelWithDebInfo e o `.prp` do Ghidra zerados — refeitos (T-019).
+- Ferramentas: modo ao vivo do controle, `speed`/`set`/`mem`, `audio_peak`,
+  `ghidra-decompile.ps1` (+ `codegen_bounds.py`), lançador `jogar.bat`.
+- Motor da Virtuos ("Moteur", `EngineNative.exe`): comandos de desenvolvedor
+  via `autoexec_commands.txt` (só profiling/memória; sem pular fase), menu de
+  debug nos dados (`debugmenufinal`) sem acesso achado no varejo.
+- Testes em janela 1280x720 por padrão (o SDK abre em tela cheia).

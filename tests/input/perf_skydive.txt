@@ -1,0 +1,15 @@
+# Medição de ritmo (RelWithDebInfo): título ~22 s; START repetido até abrir o menu,
+# A em Continue, depois ~70 s de queda livre com o analógico variando.
+26 0.3 press START
+30 0.3 press START
+36 0.3 press A
+55 6 stick L -20000 8000
++7 6 stick L 20000 -8000
++7 6 stick L -20000 -8000
++7 6 stick L 20000 8000
++7 6 stick L -20000 8000
++7 6 stick L 20000 -8000
++7 6 stick L -20000 -8000
++7 6 stick L 20000 8000
++7 6 stick L -20000 8000
++7 6 stick L 20000 -8000

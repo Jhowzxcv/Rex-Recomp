@@ -4,7 +4,7 @@
 
 | # | Sintoma | Estado / próximo passo |
 |---|---|---|
-| P-001 | GPU: "Texture fetch constant ... has invalid type" (8× no boot) — o Xenia do proprietário usa `gpu_allow_invalid_fetch_constants = true` | ver se falta textura em algum menu/fase; testar `--gpu.xenos.allow_invalid_fetch_constants=true` |
+| P-001 | GPU: "Texture fetch constant ... has invalid type" (8× no boot) — o Xenia do proprietário usa `gpu_allow_invalid_fetch_constants = true` | boot comparado com o Xenia (que usa a opção ligada): idêntico (T-020); conferir em fases |
 | P-002 | `no mount covers 'ShaderDumpxe:\CompareBackEnds'`, `game:\autoexec_commands.txt` e `GAME:\Revision.ini` não existem | inofensivo (caminhos de depuração do jogo; o Xenia também não os tem); `autoexec_commands.txt` pode servir para testes de missão |
 
 ## Casos inalcançáveis transformados em armadilha (D-014)
