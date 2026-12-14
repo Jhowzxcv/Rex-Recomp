@@ -5,6 +5,9 @@
 
 .DESCRIPTION
   Pré-requisito: a sua cópia do jogo em game/ (ver game/README.md).
+    0. confere o Controle Inteligente de Aplicativos do Windows 11: ligado, ele
+       bloqueia os programas compilados aqui (sem assinatura) e o setup para antes
+       de gastar tempo (docs/INSTALL.md, "Problemas comuns");
     1. confere Git, Python 3.13 e PowerShell 7 (oferece instalar pelo winget);
     2. baixa o ReXGlue SDK (submódulo do git);
     3. instala o Visual Studio Build Tools se faltar (instalador oficial: aceite o
@@ -22,9 +25,11 @@
 
 .PARAMETER GameSource  ISO ou pasta do jogo (padrão: o que estiver em game/).
 .PARAMETER NoShortcut  Não cria o atalho na área de trabalho.
+.PARAMETER IgnoreSmartAppControl  Segue mesmo com o Controle Inteligente de
+                       Aplicativos ligado (se a leitura do Windows estiver errada).
 #>
 [CmdletBinding()]
-param([string] $GameSource, [switch] $NoShortcut)
+param([string] $GameSource, [switch] $NoShortcut, [switch] $IgnoreSmartAppControl)
 $ErrorActionPreference = 'Stop'
 $Root = Split-Path -Parent $PSScriptRoot
 
@@ -71,6 +76,51 @@ function Install-WithWinget([string] $Id, [string] $What) {
                 [Environment]::GetEnvironmentVariable('PATH', 'User')
 }
 
+# Controle Inteligente de Aplicativos (Smart App Control, Windows 11): 0 desligado,
+# 1 ligado, 2 avaliação. Ligado, o Windows recusa todo executável sem assinatura
+# conhecida, inclusive os compilados neste PC (rexglue.exe, genrex.exe), com o
+# código 0xC0E90002 (STATUS_SYSTEM_INTEGRITY_POLICY_VIOLATION). GENREX_SAC_STATE
+# substitui a leitura nos testes do setup.
+function Get-SmartAppControlState {
+    if ($env:GENREX_SAC_STATE) { return [int]$env:GENREX_SAC_STATE }
+    try {
+        return [int](Get-ItemPropertyValue -Path 'HKLM:\SYSTEM\CurrentControlSet\Control\CI\Policy' `
+            -Name 'VerifiedAndReputablePolicyState' -ErrorAction Stop)
+    } catch {
+        return 0   # sem a chave: Windows 10 ou Windows 11 sem o recurso
+    }
+}
+
+$SmartAppControlHelp = 'Desligue em Segurança do Windows > Controle de aplicativos e do navegador > ' +
+    'Configurações do Controle Inteligente de Aplicativos > Desativado. Atenção: em várias versões do ' +
+    'Windows 11 ele só volta a ser ligado reinstalando o Windows. O Windows Defender (ou outro ' +
+    'antivírus) continua protegendo. Detalhes: docs/INSTALL.md, "Problemas comuns".'
+
+# Dica para falhas conhecidas, a partir do texto ou do código do erro.
+function Get-FailureHint([string] $Text) {
+    if ($Text -match '0xC0E90002|-1058471934|3236495362') {
+        return "O Windows bloqueou um programa compilado neste PC (Controle Inteligente de Aplicativos). $SmartAppControlHelp"
+    }
+    return ''
+}
+
+if (-not $env:GENREX_SETUP_CHECKED) {
+    $sac = Get-SmartAppControlState
+    if ($sac -eq 1 -and -not $IgnoreSmartAppControl) {
+        Write-Host ''
+        Write-Host '[ERRO] O Controle Inteligente de Aplicativos do Windows está ligado.' -ForegroundColor Red
+        Write-Host 'Ele bloqueia programas sem assinatura digital conhecida, e os programas do Rex-Recomp'
+        Write-Host 'são compilados aqui no seu PC, sem essa assinatura: a instalação falharia no meio.'
+        Write-Host $SmartAppControlHelp
+        Write-Host 'Depois de desligar, rode o setup de novo.'
+        exit 3
+    }
+    if ($sac -eq 2) {
+        Write-Host '[aviso] O Controle Inteligente de Aplicativos está em avaliação: se o Windows ligá-lo' -ForegroundColor Yellow
+        Write-Host '        depois, o jogo deixa de abrir (ver docs/INSTALL.md, "Problemas comuns").' -ForegroundColor Yellow
+    }
+}
+
 # --- 1. Programas básicos (ainda no PowerShell que veio com o Windows) ---------
 if ($PSVersionTable.PSVersion.Major -lt 7) {
     Write-Host 'Rex-Recomp — instalação automática' -ForegroundColor Green
@@ -79,10 +129,13 @@ if ($PSVersionTable.PSVersion.Major -lt 7) {
     if (-not (Test-Python313)) { Install-WithWinget 'Python.Python.3.13' 'Python 3.13' }
     if (-not (Test-Command 'pwsh')) { Install-WithWinget 'Microsoft.PowerShell' 'PowerShell 7' }
     Write-Host '[ok] Git, Python 3.13 e PowerShell 7'
-    # O resto roda no PowerShell 7, como os scripts do projeto.
-    $forward = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $PSCommandPath)
+    # O resto roda no PowerShell 7, como os scripts do projeto. Sem -ExecutionPolicy:
+    # o padrão do PowerShell 7 (RemoteSigned) já roda os scripts de um clone.
+    $forward = @('-NoProfile', '-File', $PSCommandPath)
     if ($GameSource) { $forward += @('-GameSource', $GameSource) }
     if ($NoShortcut) { $forward += '-NoShortcut' }
+    if ($IgnoreSmartAppControl) { $forward += '-IgnoreSmartAppControl' }
+    $env:GENREX_SETUP_CHECKED = '1'
     & pwsh @forward
     exit $LASTEXITCODE
 }
@@ -193,12 +246,12 @@ function Invoke-Step([string] $Name, [double] $Weight, [string] $Script, [hashta
             else { $item | Out-Host }
         }
     } catch {
-        Stop-Setup "$Name — $($_.Exception.Message)"
+        Stop-Setup ("$Name — $($_.Exception.Message) " + (Get-FailureHint $_.Exception.Message)).Trim()
     } finally {
         Remove-Job -Job $job -Force -ErrorAction SilentlyContinue
     }
     if ($null -eq $exit) { Stop-Setup "$Name parou sem terminar. Detalhes: $transcript" }
-    if ($exit -ne 0) { Stop-Setup "$Name falhou (código $exit). Detalhes: $transcript" }
+    if ($exit -ne 0) { Stop-Setup ("$Name falhou (código $exit). " + (Get-FailureHint "$exit") + " Detalhes: $transcript") }
     Complete-Step $Weight
 }
 

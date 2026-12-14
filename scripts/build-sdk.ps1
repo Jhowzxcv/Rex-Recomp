@@ -53,4 +53,17 @@ foreach ($c in $Config) {
 }
 
 $rex = Join-Path $Sdk 'out\install\win-amd64\bin\rexglue.exe'
-if (Test-Path $rex) { Write-Host "`nrexglue: $(& $rex --version 2>&1 | Select-Object -First 1)" }
+if (Test-Path $rex) {
+    # O SDK só serve se o rexglue.exe compilado rodar: confere aqui, com erro claro.
+    $global:LASTEXITCODE = 0
+    $output = @(& $rex --version 2>&1)   # inteira: cortar o pipeline perde o código de saída
+    $code = $LASTEXITCODE
+    $version = $output | Select-Object -First 1
+    if ($code -eq -1058471934) {
+        throw ('O Windows bloqueou o rexglue.exe recém-compilado (0xC0E90002, STATUS_SYSTEM_INTEGRITY_POLICY_VIOLATION): ' +
+               'o Controle Inteligente de Aplicativos recusa programas sem assinatura conhecida. ' +
+               'Ver docs/INSTALL.md, "Problemas comuns".')
+    }
+    if ($code -ne 0) { throw "O rexglue.exe compilado não rodou (código $code) — ver docs/INSTALL.md, ""Problemas comuns""." }
+    Write-Host "`nrexglue: $version"
+}

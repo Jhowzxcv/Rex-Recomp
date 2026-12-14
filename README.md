@@ -35,6 +35,11 @@ configurações e o jogo. Na máquina de teste (Ryzen 5 7600, Visual Studio já 
 do download. Uma barra na janela mostra o progresso. Se algo falhar,
 corrija e rode de novo — as etapas prontas são puladas.
 
+**Windows 11:** com o *Controle Inteligente de Aplicativos* ligado, o Windows recusa os
+programas compilados no seu PC e o recomp não roda; o setup avisa antes de começar.
+Esse e outros casos (antivírus, ZIP do GitHub) estão em
+[docs/INSTALL.md — Problemas comuns](docs/INSTALL.md#problemas-comuns).
+
 Passo a passo manual, requisitos e diagnóstico: **[docs/INSTALL.md](docs/INSTALL.md)**.
 
 ## Requisitos

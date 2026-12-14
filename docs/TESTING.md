@@ -9,6 +9,12 @@
 | `pwsh -NoProfile -File tests/run_cpp_tests.ps1` | código C++ próprio sem o jogo (analisador do roteiro de entrada) |
 | `pwsh -NoProfile -File tests/test_winargs.ps1` | escape de argumentos da linha de comando (ida e volta pelo argv do CRT) |
 
+## Setup
+
+`GENREX_SAC_STATE=0|1|2` simula a leitura do Controle Inteligente de Aplicativos
+no `setup/setup.ps1` (D-020); `GENREX_SETUP_NOPAUSE=1` tira o "pressione uma tecla"
+do `setup.bat`.
+
 ## Roteiro de entrada (controle virtual "script")
 
 Para rodar o jogo sem teclado nem controle físico — testes de menu, de missão e de

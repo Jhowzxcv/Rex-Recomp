@@ -280,3 +280,28 @@ rodar com `-X utf8` (o `-I` ignora `PYTHONIOENCODING`).
 Limpeza na mesma mudança: saíram `jogar.bat` + `scripts/play.ps1` (o atalho e
 a tela de configurações os substituem) e um arquivo vazio de experimento; os
 padrões com caminhos desta máquina viraram `game/extracted` e `GENREX_XENIA`.
+
+## D-020 — Setup: Controle Inteligente de Aplicativos e política de execução (2026-12-14)
+
+O primeiro teste em outro PC (T-027) mostrou dois bloqueios do próprio Windows
+e do antivírus, não do projeto. Decisões:
+
+- **Controle Inteligente de Aplicativos (Smart App Control):** ligado, o Windows
+  recusa todo executável sem assinatura conhecida, e os do Rex-Recomp são
+  compilados na máquina de cada um — não há como assiná-los por pessoa, e
+  certificado é serviço pago (fora do escopo). O setup lê
+  `HKLM\...\CI\Policy\VerifiedAndReputablePolicyState` antes de instalar
+  qualquer coisa: 1 (ligado) para com a explicação e o caminho para desligar
+  (decisão da pessoa; o setup nunca altera isso); 2 (avaliação) só avisa.
+  `-IgnoreSmartAppControl` segue mesmo assim; `GENREX_SAC_STATE` simula o
+  valor nos testes. Falhas com `0xC0E90002` em qualquer etapa ganham a mesma
+  explicação.
+- **Conferência do SDK:** o `build-sdk` confere se o `rexglue.exe` compilado
+  roda e dá erro claro; antes o código de saída da linha informativa
+  `--version` decidia, sem explicação, o resultado da etapa.
+- **Política de execução:** o `setup.bat` passa `-ExecutionPolicy RemoteSigned`
+  (o Windows PowerShell vem com Restricted), em vez de `Bypass`, que é padrão
+  frequente em heurísticas de antivírus; o PowerShell 7 reabre o script sem
+  `-ExecutionPolicy` (o padrão dele, RemoteSigned, basta para um clone). Reduz
+  o risco de falso positivo, sem garantia. Quem baixou o ZIP (sem submódulo)
+  recebe a instrução do `git clone` antes de qualquer script rodar.

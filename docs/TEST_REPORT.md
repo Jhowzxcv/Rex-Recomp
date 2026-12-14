@@ -306,3 +306,19 @@ Só entra aqui o que foi executado, com data, comando e resultado real.
   35% em 3:01, 58% em 5:02, 82% em 7:03, 94% em 8:24.
 - Os 2 avisos do build num clone novo são do SDL3 do SDK (`lld-link` ignorando
   `--version-script` e `--no-undefined`), inofensivos.
+
+### T-027 Setup em outro PC (2026-12-14, relato do proprietário com fotos)
+- Windows 11 com Norton, 16 threads, clone novo e jogo em `game/`. Primeira vez
+  que o caminho do winget rodou de verdade: o setup perguntou e instalou
+  Python 3.13.17 e PowerShell 7.7.1 (hash conferido pelo winget).
+- Ao reabrir o `setup.ps1` no PowerShell 7, o Norton o bloqueou como
+  "IDP.Generic" (detecção por comportamento). Liberado o arquivo, o setup seguiu.
+- O SDK compilou e instalou em 2,5 min; o `rexglue.exe --version` saiu com
+  `-1058471934` = `0xC0E90002` (`STATUS_SYSTEM_INTEGRITY_POLICY_VIOLATION`, por
+  `certutil -error`): o Windows recusou o executável recém-compilado —
+  Controle Inteligente de Aplicativos ligado. O setup mostrou só o código, e a
+  conferência informativa de versão decidia o resultado da etapa.
+- Correções (D-020): o setup confere o recurso antes de começar e para com a
+  explicação; o `build-sdk` dá erro claro quando o `rexglue.exe` não roda; o
+  `setup.bat` usa `RemoteSigned` em vez de `Bypass` e avisa quem baixou o ZIP;
+  `docs/INSTALL.md` ganhou "Problemas comuns".

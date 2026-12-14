@@ -64,6 +64,58 @@ não traz nenhuma imagem do jogo.
 Se o pacote do jogo vier compactado de terceiros, passe-o antes por
 `scripts/scan-game-archive.ps1` (Defender + estrutura + assinaturas; extrai para
 `game/extracted/`).
+## Problemas comuns
+
+O registro de cada instalação fica em `logs/setup/`; os de compilação, em
+`logs/build/`.
+
+**"O Controle Inteligente de Aplicativos do Windows está ligado" ou código
+`0xC0E90002` / `-1058471934`** (`STATUS_SYSTEM_INTEGRITY_POLICY_VIOLATION`).
+O Controle Inteligente de Aplicativos (Smart App Control) do Windows 11 recusa
+todo programa sem assinatura digital conhecida — inclusive os que o setup
+compila no seu próprio PC (`rexglue.exe`, `genrex.exe`, `Rex-Recomp.exe`) — e
+não aceita exceção por arquivo. Assinar não resolve: cada pessoa compila os
+próprios executáveis. Para conferir (0 desligado, 1 ligado, 2 avaliação):
+
+```powershell
+Get-ItemPropertyValue 'HKLM:\SYSTEM\CurrentControlSet\Control\CI\Policy' VerifiedAndReputablePolicyState
+Get-WinEvent -LogName 'Microsoft-Windows-CodeIntegrity/Operational' -MaxEvents 5 | Format-List TimeCreated, Message
+```
+
+O único caminho é desligá-lo: Segurança do Windows → Controle de aplicativos e
+do navegador → Configurações do Controle Inteligente de Aplicativos →
+Desativado. A decisão é sua: o Windows Defender (ou outro antivírus) continua
+protegendo, mas em várias versões do Windows 11 ele só volta a ser ligado
+reinstalando o Windows. O setup confere isso antes de começar e para com essa
+explicação; no modo de avaliação (2) ele só avisa, porque o Windows pode ligá-lo
+depois. Depois de desligar, rode o setup de novo.
+
+**Antivírus bloqueou o `setup.ps1` (ex.: Norton "IDP.Generic").** É detecção
+por comportamento, não um vírus conhecido: o setup baixa e instala programas
+(winget, Visual Studio Build Tools, CMake), o que se parece com o que um
+instalador malicioso faz. Não mande para a quarentena. Confira que os arquivos
+são os do GitHub, sem alteração:
+
+```powershell
+git status          # "nothing to commit, working tree clean"
+git log -1 --oneline
+```
+
+Se estiverem limpos, libere só esse arquivo no antivírus (exceção para o
+arquivo, sem desligar a proteção), rode o setup de novo — ele continua de onde
+parou — e, se quiser, reporte o falso positivo ao fabricante do antivírus.
+
+**"Esta pasta não veio de um git clone".** O ZIP do GitHub não traz o ReXGlue
+SDK, que é um submódulo. Baixe com
+`git clone --recurse-submodules https://github.com/Jhowzxcv/Rex-Recomp`.
+
+**"Nenhum jogo em game/" ou Title ID diferente.** Veja `game/README.md`: a ISO
+ou a pasta com o `default.xex`, uma cópia só, nada compactado.
+
+**Política de execução do PowerShell.** O `setup.bat` roda o setup com
+`-ExecutionPolicy RemoteSigned` (só para esse processo), que basta para os
+scripts de um clone; scripts baixados da internet continuam exigindo
+assinatura. Rodar à mão: `pwsh -File setup\setup.ps1`.
 ## Jogar
 
 - **Atalho "Rex-Recomp" / pacote:** `dist/genrex/Rex-Recomp.exe` — tela de configurações (vídeo,
