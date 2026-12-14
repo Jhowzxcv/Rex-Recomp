@@ -133,6 +133,24 @@ function Get-NinjaProgress([string] $Pattern, [datetime] $Since) {
     return $null
 }
 
+# Rodadas do Ninja no log: uma nova começa quando a contagem recomeça (N cai ou
+# M muda). Devolve @(rodadas, N, M da última) ou $null.
+function Get-NinjaSessions([string] $Pattern, [datetime] $Since) {
+    $log = Get-ChildItem -LiteralPath (Join-Path $Root 'logs\build') -Filter $Pattern -ErrorAction SilentlyContinue |
+        Where-Object { $_.CreationTime -ge $Since.AddSeconds(-5) } |
+        Sort-Object LastWriteTime -Descending | Select-Object -First 1
+    if (-not $log) { return $null }
+    $sessions = 0; $n = 0; $m = 0
+    foreach ($hit in @(Select-String -LiteralPath $log.FullName -Pattern '^\[(\d+)/(\d+)\]' -ErrorAction SilentlyContinue)) {
+        $cn = [int]$hit.Matches[0].Groups[1].Value
+        $cm = [int]$hit.Matches[0].Groups[2].Value
+        if ($sessions -eq 0 -or $cm -ne $m -or $cn -lt $n) { $sessions++ }
+        $n = $cn; $m = $cm
+    }
+    if ($sessions -eq 0) { return $null }
+    return @($sessions, $n, $m)
+}
+
 function Get-FolderBytes([string] $Path) {
     $sum = (Get-ChildItem -LiteralPath $Path -Recurse -File -ErrorAction SilentlyContinue | Measure-Object Length -Sum).Sum
     if ($sum) { return [double]$sum }
@@ -280,9 +298,12 @@ try {
 
     Invoke-Step 'Compilando o Rex-Recomp' 46 (Join-Path $Root 'scripts\build-game.ps1') @{ Config = @('Release') } {
         param($s, $since)
-        $n = Get-NinjaProgress 'game-Release-*.log' $since
-        if ($n -and $n[1] -gt 0) { @((0.26 + 0.74 * $n[0] / $n[1]), ('compilando: arquivo {0} de {1}' -f $n[0], $n[1])) }
-        else { @([Math]::Min(0.25, 0.26 * $s / 87), 'configurando') }
+        # Medido do zero (T-026): configurar ~25% do tempo; 1ª rodada do Ninja (bibliotecas
+        # do SDK) ~25%; 2ª (o jogo) ~50%, e ela termina em ~56% do total que anuncia.
+        $r = Get-NinjaSessions 'game-Release-*.log' $since
+        if (-not $r -or $r[2] -le 0) { @([Math]::Min(0.24, 0.25 * $s / 71), 'configurando') }
+        elseif ($r[0] -le 1) { @((0.25 + 0.25 * $r[1] / $r[2]), ('compilando as bibliotecas: arquivo {0} de {1}' -f $r[1], $r[2])) }
+        else { @((0.5 + 0.5 * [Math]::Min(1.0, $r[1] / (0.56 * $r[2]))), ('compilando o jogo: arquivo {0}' -f $r[1])) }
     }
 
     $packageParams = @{}
