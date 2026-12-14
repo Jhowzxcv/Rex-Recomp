@@ -76,7 +76,7 @@ O `CMakeLists.txt`, o `CMakePresets.json`, o `genrex_manifest.toml` e
 - SDK: `scripts/build-sdk.ps1` (instala em `third_party/rexglue-sdk/out/install`).
 - Testes próprios: `py -3.13 -I -m unittest discover -s tests -v` e
   `pwsh -NoProfile -File tests/test_prepare_assets.ps1`.
-- Xenia Canary (só referência): `C:\Emuladores\Xenia\xenia_canary.exe`.
+- Xenia Canary (só referência): variável `GENREX_XENIA` ou `-Xenia` (nesta máquina, `C:\Emuladores\Xenia\xenia_canary.exe`).
 
 ## Ciclo de trabalho
 

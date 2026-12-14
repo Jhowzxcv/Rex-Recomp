@@ -12,7 +12,7 @@
   arquivos (tamanho + hashes) e o resumo por extensão em logs/assets/.
   Nada vai para o Git: assets/ é gitignored (só o README.md é versionado).
 
-.PARAMETER Source  ISO/XISO ou pasta extraída pelo scan (ex.: C:\GenRexGame\extract).
+.PARAMETER Source  ISO/XISO ou pasta do jogo (ex.: game\jogo.iso ou game\extracted).
 .PARAMETER Dest    Pasta de destino (padrão: <repo>\assets). Precisa estar vazia,
                    exceto o README.md.
 .PARAMETER ExpectTitleId  Title ID esperado (padrão 415608AD). Use '' para não exigir

@@ -7,6 +7,9 @@
 # Arquivos originais do jogo (fornecidos pelo proprietário)
 /assets/*
 !/assets/README.md
+# Cópia do jogo que a pessoa deixa para o setup (ISO ou pasta)
+/game/*
+!/game/README.md
 *.xex
 *.iso
 *.xiso

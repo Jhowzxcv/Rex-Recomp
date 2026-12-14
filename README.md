@@ -11,7 +11,7 @@ Autor: **Jhowzxcv** ([github.com/Jhowzxcv](https://github.com/Jhowzxcv)).
 > donos. Este repositório **não contém** nada do jogo — nem a imagem do disco,
 > nem os arquivos, nem o código gerado a partir do executável. Para usar o port
 > você precisa da sua própria cópia de varejo de Xbox 360 (ver
-> `assets/README.md`); a recompilação acontece na sua máquina.
+> `game/README.md`); a recompilação acontece na sua máquina.
 
 ## Estado
 
@@ -20,24 +20,26 @@ menus, gameplay da primeira fase, saves, conquistas e áudio, sem crash nos test
 (ver `docs/TEST_REPORT.md`). A campanha completa ainda está em playtest
 (`docs/PLAYTEST.md`, `docs/GAME_COMPATIBILITY.md`).
 
-Instalação, build e como jogar: **[docs/INSTALL.md](docs/INSTALL.md)**.
+## Instalação rápida
 
-## Requisitos (Windows)
+1. Clone com o SDK:
+   `git clone --recurse-submodules https://github.com/Jhowzxcv/Rex-Recomp`
+2. Coloque a **sua** cópia do jogo em `game/` — a imagem do disco (`.iso`) ou a
+   pasta do jogo com o `default.xex` (ver `game/README.md`).
+3. Abra a pasta `setup/` e dê dois cliques em **`setup.bat`**.
 
-| Item | Versão | Como instalar |
-|---|---|---|
-| Visual Studio 2026 Build Tools (MSVC, Windows SDK 26100, Clang) | 18.x | `scripts/install-vs-buildtools.ps1` |
-| Clang | ≥ 22 | do VS 2026, ou LLVM oficial portátil |
-| CMake | 4.5.1 | `scripts/setup-toolchain.ps1` (portátil em `tools/`) |
-| Ninja | 1.13.2 | idem |
-| Python | 3.13 (`py -3.13`) | já instalado |
-| ReXGlue SDK | v0.14.0 | submódulo `third_party/rexglue-sdk` |
+O setup instala o que faltar (perguntando antes), compila tudo na sua máquina e
+cria o atalho **Rex-Recomp** na área de trabalho, que abre a tela de
+configurações e o jogo. A primeira vez leva de 30 a 60 minutos; se algo falhar,
+corrija e rode de novo — as etapas prontas são puladas.
 
-```powershell
-git submodule update --init --recursive
-pwsh scripts/setup-toolchain.ps1
-pwsh scripts/check-env.ps1
-```
+Passo a passo manual, requisitos e diagnóstico: **[docs/INSTALL.md](docs/INSTALL.md)**.
+
+## Requisitos
+
+Windows 10/11 x64, placa de vídeo com Direct3D 12 e ~40 GB livres. O setup
+instala Git, Python 3.13, PowerShell 7 (pelo winget), o Visual Studio 2026
+Build Tools (instalador oficial da Microsoft) e CMake/Ninja portáteis.
 
 ## Licença
 

@@ -17,17 +17,18 @@
 
 .PARAMETER Archive   Pacote a verificar.
 .PARAMETER Password  Senha de extração, se houver (não é gravada no relatório).
-.PARAMETER OutDir    Pasta de extração; precisa não existir ou estar vazia.
+.PARAMETER OutDir    Pasta de extração (padrão: game\extracted); precisa não existir ou estar vazia.
 #>
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)] [string] $Archive,
     [string] $Password,
-    [string] $OutDir = 'C:\GenRexGame\extract'
+    [string] $OutDir
 )
 
 $ErrorActionPreference = 'Stop'
 $Root   = Split-Path -Parent $PSScriptRoot
+if (-not $OutDir) { $OutDir = Join-Path $Root 'game\extracted' }   # o setup procura o jogo em game/
 $SevenZ = Join-Path $Root 'tools\7zip\7z.exe'
 $Mp     = Join-Path $env:ProgramFiles 'Windows Defender\MpCmdRun.exe'
 $Start  = Get-Date

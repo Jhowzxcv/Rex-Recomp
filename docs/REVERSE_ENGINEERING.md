@@ -118,7 +118,7 @@ contém a string `boot_sta...`).
 ```powershell
 py -3.13 -I scripts\inspect_game.py assets               # pasta: todos os .xex + hashes de todos os arquivos
 py -3.13 -I scripts\inspect_game.py assets\default.xex --json logs\default_xex.json
-py -3.13 -I scripts\inspect_game.py C:\GenRexGame\jogo.iso   # confere GDFX e offset da partição
+py -3.13 -I scripts\inspect_game.py game\jogo.iso   # confere GDFX e offset da partição
 ```
 O parser segue as estruturas do SDK (`include/rex/kernel/types/xex.h`) e foi
 testado com um XEX sintético (`tests/test_inspect_game.py`).

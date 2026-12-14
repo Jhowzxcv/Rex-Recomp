@@ -13,25 +13,48 @@ recompilação estática do `default.xex` sobre o ReXGlue SDK. Autor: **Jhowzxcv
 |---|---|---|
 | Windows 10/11 x64, GPU com Direct3D 12 | — | — |
 | Visual Studio 2026 Build Tools (MSVC x64, Windows SDK 26100, Clang) | 18.x / Clang ≥ 22 | `scripts/install-vs-buildtools.ps1` (pede UAC e a licença) |
-| CMake, Ninja, 7-Zip, Ghidra, JDK 25 (portáteis, hash conferido) | fixados | `scripts/setup-toolchain.ps1` |
-| Python | 3.13 (`py -3.13`) | python.org |
-| PowerShell | 7 (`pwsh`) | Microsoft Store / winget |
+| CMake, Ninja (e, para desenvolver, 7-Zip, Ghidra, JDK 25), portáteis com hash conferido | fixados | `scripts/setup-toolchain.ps1` |
+| Git, Python 3.13 (`py -3.13`), PowerShell 7 (`pwsh`) | — | winget (o setup oferece instalar) |
 | ReXGlue SDK | v0.14.0 | submódulo: `git submodule update --init --recursive` |
 | Espaço livre | ~40 GB (jogo 3,7 GB + build) | — |
 
 `pwsh scripts/check-env.ps1` confere tudo (código 0 = pronto).
 
-## Passo a passo
+## Instalação automática
+
+1. `git clone --recurse-submodules https://github.com/Jhowzxcv/Rex-Recomp`
+2. Coloque a sua cópia do jogo em `game/`: a imagem do disco (`.iso`) ou a pasta
+   do jogo com o `default.xex` (ver `game/README.md`).
+3. Dois cliques em `setup/setup.bat`.
+
+O `setup/setup.ps1` faz, em ordem, o mesmo que o passo a passo manual abaixo:
+confere Git, Python 3.13 e PowerShell 7 (oferece instalar pelo winget, com a sua
+confirmação), baixa o SDK, instala o Visual Studio Build Tools se faltar
+(instalador oficial: aceite o UAC e a licença na tela), baixa CMake e Ninja,
+compila o SDK, copia o jogo de `game/` para `assets/`, recompila e compila o
+jogo, monta `dist/genrex/` e cria o atalho **Rex-Recomp** na área de trabalho.
+Cada etapa pula o que já está pronto: se algo falhar, corrija e rode de novo.
+O registro fica em `logs/setup/`. Opções: `-GameSource <iso ou pasta>` e
+`-NoShortcut`.
+
+## Passo a passo manual
 
 ```powershell
-pwsh scripts/setup-toolchain.ps1        # ferramentas portáteis em tools/
-pwsh scripts/build-sdk.ps1              # compila e instala o ReXGlue SDK
-pwsh scripts/prepare-assets.ps1 -Source <pasta do disco ou .iso>   # jogo -> assets/ (+ conquistas e ícone)
-pwsh scripts/init-project.ps1           # só na primeira vez (já feito neste repositório)
+git clone --recurse-submodules https://github.com/Jhowzxcv/Rex-Recomp
+pwsh scripts/install-vs-buildtools.ps1  # Visual Studio Build Tools (UAC + licença), se faltar
+pwsh scripts/setup-toolchain.ps1 -Only cmake,ninja   # CMake e Ninja portáteis em tools/
+pwsh scripts/build-sdk.ps1 -Config Release           # compila e instala o ReXGlue SDK
+pwsh scripts/prepare-assets.ps1 -Source game\jogo.iso   # jogo -> assets/ (+ conquistas e ícone)
 pwsh scripts/codegen.ps1                # PowerPC -> C++ (generated/), com checagem
 pwsh scripts/build-game.ps1 -Config Release
 pwsh scripts/package-dist.ps1 -Shortcut # dist/genrex/ + atalho "Rex-Recomp" na área de trabalho
 ```
+
+`-Source` aceita a ISO ou a pasta do jogo. `pwsh scripts/check-env.ps1` confere o
+ambiente (código 0 = pronto). Para desenvolver (Ghidra, JDK, as três
+configurações do SDK): `pwsh scripts/setup-toolchain.ps1` e
+`pwsh scripts/build-sdk.ps1` sem parâmetros. O `scripts/init-project.ps1` só foi
+usado para criar o projeto; num clone, pule (ele se recusa a rodar).
 
 O ícone do atalho e da tela de configurações sai da cópia do jogo de cada um: o
 `prepare-assets` extrai as conquistas e o ícone do título do `default.xex` para
@@ -39,13 +62,11 @@ O ícone do atalho e da tela de configurações sai da cópia do jogo de cada um
 não traz nenhuma imagem do jogo.
 
 Se o pacote do jogo vier compactado de terceiros, passe-o antes por
-`scripts/scan-game-archive.ps1` (Defender + estrutura + assinaturas).
-
+`scripts/scan-game-archive.ps1` (Defender + estrutura + assinaturas; extrai para
+`game/extracted/`).
 ## Jogar
 
-- **No repositório:** `jogar.bat` (tela cheia, controle físico e teclado;
-  `jogar.bat -Windowed` para janela 1280×720). Saves em `saves/user/`.
-- **Pacote:** `dist/genrex/Rex-Recomp.exe` — tela de configurações (vídeo,
+- **Atalho "Rex-Recomp" / pacote:** `dist/genrex/Rex-Recomp.exe` — tela de configurações (vídeo,
   áudio, controles, idioma) que grava o `genrex.toml` e inicia o jogo pelo botão
   JOGAR ou pelo START do controle (D-018). `dist/genrex/jogar.bat` inicia direto.
   Saves em `dist/genrex/user/`, logs em `dist/genrex/logs/`.
@@ -75,7 +96,7 @@ Configurações úteis (linha de comando `--nome=valor` ou `genrex.toml`):
 
 ## Diagnóstico
 
-Cada execução por `jogar.bat`/`run-game.ps1` grava em `logs/run/<data-hora>-<config>/`
+Cada execução de desenvolvimento por `scripts/run-game.ps1` grava em `logs/run/<data-hora>-<config>/`
 o log do runtime e um `run.json` com `diagnostics` (crash, chamadas não
 implementadas usadas, erros únicos). Em caso de problema, guarde essa pasta e o
 save (`saves/user/`) e descreva onde aconteceu.

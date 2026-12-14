@@ -67,7 +67,7 @@ $rexglue = Join-Path $sdkSrc 'out\install\win-amd64\bin\rexglue.exe'
 Report 'rexglue.exe (instalado)' (Test-Path $rexglue) $rexglue $false
 
 # Xenia Canary (referência comportamental, nunca usado no port)
-$xenia = 'C:\Emuladores\Xenia\xenia_canary.exe'
+$xenia = if ($env:GENREX_XENIA) { $env:GENREX_XENIA } else { 'xenia_canary.exe (defina GENREX_XENIA)' }
 Report 'Xenia Canary (baseline)' (Test-Path $xenia) $xenia $false
 
 # Arquivos do jogo

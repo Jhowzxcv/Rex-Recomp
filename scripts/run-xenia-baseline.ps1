@@ -3,7 +3,7 @@
   Roda o jogo no Xenia Canary instalado (só referência, D-009) e guarda o log da sessão.
 
 .DESCRIPTION
-  - Usa C:\Emuladores\Xenia\xenia_canary.exe com opções de linha de comando,
+  - Usa o Xenia Canary de -Xenia ou da variável GENREX_XENIA com opções de linha de comando,
     sem editar a configuração do usuário. Saves e cache desta sessão vão para
     saves/xenia/ (gitignored), separados do conteúdo de outros jogos.
   - Faz cópia do xenia-canary.config.toml antes; se o Xenia regravar o arquivo
@@ -24,7 +24,7 @@ param(
     [int] $Seconds = 0,
     [ValidateRange(0, 3)] [int] $LogLevel = 2,
     [string[]] $Extra = @(),
-    [string] $Xenia = 'C:\Emuladores\Xenia\xenia_canary.exe'
+    [string] $Xenia = $env:GENREX_XENIA
 )
 
 $ErrorActionPreference = 'Stop'
@@ -32,6 +32,7 @@ $ErrorActionPreference = 'Stop'
 $Root = Get-GenRexRoot
 if (-not $Target) { $Target = Join-Path $Root 'assets\default.xex' }
 $Target = (Resolve-Path -LiteralPath $Target).Path
+if (-not $Xenia) { throw 'Informe o Xenia Canary com -Xenia ou com a variável GENREX_XENIA.' }
 if (-not (Test-Path -LiteralPath $Xenia)) { throw "Xenia não encontrado em $Xenia" }
 
 $stamp = Get-GenRexStamp

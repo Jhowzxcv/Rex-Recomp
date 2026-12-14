@@ -1,9 +1,9 @@
 # Roteiro de playtest (campanha)
 
 Para fechar a matriz de `docs/GAME_COMPATIBILITY.md` com evidência. Jogue pelo
-`jogar.bat` (tela cheia, controle) ou `jogar.bat -Windowed`. Cada sessão grava o
-log e o `run.json` (crash, chamadas não implementadas, erros) em
-`logs/run/<data-hora>-Release/` — não precisa copiar nada, eu leio de lá.
+atalho **Rex-Recomp** (tela de configurações → JOGAR). Cada sessão grava o log
+(e, se cair, o dump do crash) em `dist/genrex/logs/` — não precisa copiar nada,
+eu leio de lá.
 
 ## Ordem das fases (nomes internos dos dados do jogo)
 
