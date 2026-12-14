@@ -249,3 +249,20 @@ Só entra aqui o que foi executado, com data, comando e resultado real.
   simbolizador, com PE32+ sintético).
 - Limite: o crash em si só aparecia em luta; a confirmação final é o playtest
   com o build corrigido.
+
+### T-024 Dump automático no crash (2026-12-14, Release)
+- Comando ao vivo `crash` (lê o endereço guest 0 numa thread do jogo) com
+  `run-game.ps1 -Live`: o runtime registrou "unhandled title read of
+  0x00000000 ... Main XThread", igual aos crashes reais.
+- `MiniDumpWithFullMemory`: 3,8 GB em 9,6 s. Análise das faixas: RAM física do
+  guest 4× (visão física + janelas A0/C0/E0), ~1 GB de buffers do host, 300 MB de
+  DLLs do driver. Trocado pelo dump seletivo (D-017): **777 MB em ~1 s**, gravado
+  antes do relatório (`logs/run/20261214-012636-Release`).
+- `scripts/read_crash_dump.py` no dump real: 70 threads, 24 com funções do jogo,
+  nomes guest das threads ("Main XThread (00000000)", "XThread1058 (F80000A8)"),
+  a thread da falha em `sub_82449B98` (o hook do teste); leitura em < 1 s.
+  `--guest 0x4005E960:0x80` mostra o gerenciador de conquistas com o XOVERLAPPED
+  zerado (D-016 ativo).
+- `py -3.13 -I -m unittest discover -s tests`: 27/27 ok (5 novos do leitor com
+  minidump sintético: listas de memória de 32 e 64 bits, call rel32/indireto,
+  janela física 0xE0000000).

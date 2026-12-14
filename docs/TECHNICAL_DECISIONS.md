@@ -202,3 +202,25 @@ Rejeitados: os guardas do Codex que pulam ponteiros ilegíveis em
 `sub_82FC8590`/`sub_8225BFC8` (tratam o sintoma; o crash migrou para outro ponto
 na sessão seguinte) e mudar o SDK para ignorar APCs inválidos (mais geral, mas
 exigiria manter um patch do submódulo; o hook resolve na origem).
+
+## D-017 — Dump automático no crash (2026-12-14)
+
+O relatório do runtime traz só a pilha da thread que caiu. Os crashes de
+playtest (D-016) dependiam do que outra thread fazia, e cada repetição custa
+minutos de jogo. Decisão: filtro de exceção próprio (`src/genrex_crash_dump.cpp`),
+instalado em `GenrexApp::OnRun` — depois do runtime, por cima dele —, que grava
+`genrex_crash_<data-hora>.dmp` em `app.log_root` **antes** do relatório e da
+caixa "genrex crashed" (que congela o processo até ser fechada) e depois repassa
+a exceção ao filtro do runtime.
+
+Conteúdo (nível `game`, padrão): pilhas e contexto de todas as threads, mapa de
+memória, a memória do guest abaixo de 0xA0000000 (heaps, pilhas, imagem), a RAM
+física do guest uma vez só (as janelas 0xA0000000+ são apelidos dela) e as
+imagens do `genrex.exe` e das `rex*.dll`. ~0,75 GB e ~1 s, contra 3,8 GB e
+9,6 s do `MiniDumpWithFullMemory` (que repete a RAM física 4× e leva buffers da
+GPU e DLLs do driver). `GENREX_CRASH_DUMP=mini` tira a RAM física,
+`full` grava tudo, `0` desliga. Ficam os 3 dumps mais recentes. As faixas são
+coletadas no crash em vetor estático (sem heap) e o `dbghelp.dll` vem só do
+System32. Leitura: `scripts/read_crash_dump.py` (pilhas de todas as threads
+traduzidas para `sub_XXXXXXXX`, memória guest por endereço). O dump contém
+memória do jogo e fica nesta máquina (regra 1).

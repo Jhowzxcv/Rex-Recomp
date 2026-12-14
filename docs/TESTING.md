@@ -65,6 +65,7 @@ pwsh scripts/pad.ps1 "mem scan f32 range 1 10000"  # ferramenta de memória
 | `mem next eq <v>` / `changed` / `unchanged` / `decreased` / `increased` / `range <a> <b>` | Filtra os candidatos (por bloco de 64 KiB). |
 | `mem list` | Até 40 candidatos com o valor atual, no log. |
 | `mem write <end> <tipo> <v>` / `mem freeze ...` / `mem unfreeze [end]` | Escreve uma vez / reescreve a cada leitura de controle. |
+| `crash` | Crash de teste numa thread do jogo (lê o endereço guest 0), para conferir o dump automático (D-017). |
 
 Cada acesso confere a proteção real da página no host (`VirtualQuery`): a checagem do
 SDK olha só o estado do guest, e ler uma página protegida no host derrubou o jogo

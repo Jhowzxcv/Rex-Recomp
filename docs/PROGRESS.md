@@ -15,6 +15,9 @@
   enfileiravam um APC falso que desincronizava a thread principal e a de
   render; depois de lutas o render lia modelos destruídos. Crash reports agora
   são simbolizados com `scripts/symbolize_crash.py`.
+- **Dump automático no crash** (D-017, T-024): cada crash grava um dump de
+  ~0,75 GB com a memória do guest e as pilhas de todas as threads, lido por
+  `scripts/read_crash_dump.py` — um crash basta para o diagnóstico.
 - **Falta:** a campanha inteira (7 missões + hubs) — jogar com controle é o
   caminho; teste de resistência longo em andamento.
 

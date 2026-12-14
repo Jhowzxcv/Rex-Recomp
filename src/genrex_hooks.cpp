@@ -7,10 +7,13 @@
 #include <cstddef>
 
 #include <rex/kernel/guest_memory.h>
+#include <rex/kernel/memory_view.h>
 #include <rex/kernel/title_runtime.h>
 #include <rex/logging/log_category.h>
 #include <rex/ppc/call.h>
 #include <rex/ppc/midasm.h>
+
+#include "genrex_crash_dump.h"
 
 namespace {
 
@@ -58,6 +61,15 @@ REX_MIDASM_AT(GenrexZeroAchievementOverlapped, 0x82F1FE18, before, r3);
 // sincronia entre threads (ver D-016), então cada ocorrência fica no log com o
 // chamador (LR salvo no quadro de 128 bytes) e o handle.
 REX_MIDASM_HOOK(GenrexWarnUserApcWait, (rex::u32 status, rex::u32 handle, PPCContext& ctx)) {
+  // Crash de teste do dump (D-017): esta espera roda o tempo todo nas threads do
+  // jogo; ler o endereço guest 0 sem checagem dá o mesmo "unhandled title read"
+  // dos crashes reais.
+  if (genrex::TakeCrashTestRequest()) {
+    REXSYS_WARN("Rex-Recomp: crash de teste — lendo o endereço guest 0");
+    const auto view = REX_GUEST_MEMORY()->GetView();
+    [[maybe_unused]] volatile rex::u32 sink =
+        *reinterpret_cast<volatile const rex::u32*>(view.TranslateVirtual<const rex::u8*>(0));
+  }
   if (status != kStatusUserApc) {
     return;
   }

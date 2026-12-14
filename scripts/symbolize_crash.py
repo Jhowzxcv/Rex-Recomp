@@ -39,15 +39,21 @@ def read_sections(data: bytes):
     return image_base, secs
 
 
-def find_table(data: bytes, image_base: int, secs, image_size: int):
-    """Acha a maior sequência de entradas {u32 guest crescente, u32 0, u64 ptr no exe}."""
+def find_table(data: bytes, image_base: int, secs, image_size: int, mapped: bool = False):
+    """Acha a maior sequência de entradas {u32 guest crescente, u32 0, u64 ptr no exe}.
+
+    mapped=True: `data` é a imagem carregada (seções nos seus RVAs, ponteiros já
+    relocados para `image_base`), como sai de um dump de memória.
+    """
     lo, hi = image_base, image_base + image_size
     best = (0, 0)
     for name, va, vsize, rptr, rsize in secs:
         if name not in (".rdata", ".data"):
             continue
-        end = rptr + min(vsize, rsize) - 16
-        pos = rptr
+        start = va if mapped else rptr
+        end = start + (vsize if mapped else min(vsize, rsize)) - 16
+        end = min(end, len(data) - 16)
+        pos = start
         while pos <= end:
             g, pad, h = struct.unpack_from("<IIQ", data, pos)
             if 0x82000000 <= g < 0x84000000 and pad == 0 and lo <= h < hi:

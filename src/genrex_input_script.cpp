@@ -28,6 +28,7 @@
 #include <rex/logging/log_category.h>
 #include <rex/settings_registry.h>
 
+#include "genrex_crash_dump.h"
 #include "genrex_input_script_parse.h"
 #include "genrex_memtool.h"
 
@@ -173,6 +174,7 @@ class ScriptInputDriver final : public rex::hid::IInputDriver {
     //   speed <fator>        relógio do jogo e vblank a <fator> (0.1 = câmera lenta 10x)
     //   set <nome> <valor>   muda uma configuração do runtime (REX_SETTINGS().SetText)
     //   mem <comando>        ferramenta de memória (genrex_memtool.h)
+    //   crash                crash de teste numa thread do jogo (testa o dump, D-017)
     std::string pad_lines;
     std::istringstream lines(chunk);
     for (std::string line; std::getline(lines, line);) {
@@ -200,6 +202,11 @@ class ScriptInputDriver final : public rex::hid::IInputDriver {
         std::getline(words, rest);
         const size_t first = rest.find_first_not_of(' ');
         memtool::Command(first == std::string::npos ? std::string() : rest.substr(first));
+        continue;
+      }
+      if (verb == "crash") {
+        REXHID_WARN("script: crash de teste pedido");
+        genrex::RequestCrashTest();
         continue;
       }
       if (verb == "set") {

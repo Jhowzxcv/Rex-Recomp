@@ -41,4 +41,6 @@ dá nanites. Só desviar não basta.
 ## Como me passar
 
 Uma linha por problema: hora aproximada, fase, o que aconteceu. Se o jogo
-fechar sozinho, só diga a hora: o crash fica no log da sessão.
+fechar sozinho, só diga a hora: o crash fica no log da sessão, junto com um dump
+completo do momento da falha (`genrex_crash_*.dmp`, D-017). Pode fechar a caixa
+"genrex crashed" — o dump já foi gravado antes dela aparecer.

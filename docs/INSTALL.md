@@ -72,5 +72,17 @@ o log do runtime e um `run.json` com `diagnostics` (crash, chamadas não
 implementadas usadas, erros únicos). Em caso de problema, guarde essa pasta e o
 save (`saves/user/`) e descreva onde aconteceu.
 
+**Crash:** além do relatório no log, o jogo grava um dump completo
+(`genrex_crash_<data-hora>.dmp`, memória do processo e pilhas de todas as
+threads) na mesma pasta de logs, antes da caixa "genrex crashed". Ficam os 3
+mais recentes; `GENREX_CRASH_DUMP=0` desliga. O dump contém memória do jogo e
+não deve ser compartilhado. Leitura:
+
+```powershell
+py -3.13 -I scripts/read_crash_dump.py <dump.dmp>            # o que cada thread fazia
+py -3.13 -I scripts/read_crash_dump.py <dump.dmp> --guest 0x4005E960:0x80
+py -3.13 -I scripts/symbolize_crash.py <genrex.exe> <log>    # só o relatório do log
+```
+
 Problemas conhecidos e limitações: `docs/KNOWN_ISSUES.md`. Testes e ferramentas
 de teste: `docs/TESTING.md`.
