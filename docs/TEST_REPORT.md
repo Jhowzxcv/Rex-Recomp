@@ -287,3 +287,22 @@ Só entra aqui o que foi executado, com data, comando e resultado real.
   100 a 120 s a 60 FPS; a 180 o endereço mudou e não houve comparação numérica
   (pela imagem, vida baixa nos mesmos instantes). Acima de 300 FPS o Rex morreu
   mais cedo em duas rodadas — por isso "Sem limite" fica como opção, não padrão.
+
+### T-026 Instalação do zero pelo setup (2026-12-14, 4 rodadas)
+- Cada rodada: `git clone --recurse-submodules` numa pasta nova (SDK v0.14.0,
+  ~2 min), o jogo em `game\GeneratorRex\` como pasta extraída (links físicos,
+  sem custo de disco) e `setup\setup.bat` numa janela visível. Visual Studio
+  Build Tools, Git, Python e PowerShell 7 já instalados nesta máquina: a
+  instalação deles pelo setup (winget / instalador oficial) não foi exercitada.
+- Rodada 1: 11,8 min, sem erro; o `git status` do clone continuou limpo com o
+  jogo em `game/`; o jogo do clone abriu na tela de título a 60 FPS, sem crash;
+  atalho e ícone criados. Achados: a extração de conquistas/ícone ficava no
+  `init-project` (que não roda num clone) — movida para o `prepare-assets`.
+- Rodada 2 (com a barra): 9,3 min. Achados: barras do `Expand-Archive` presas
+  na tela e acentos quebrados na saída do Python — corrigidos.
+- Rodada 3: 9,3 min, barras limpas. Achado: a barra da compilação do jogo
+  voltava de 97% para 77% (duas rodadas do Ninja) — corrigido e simulado no log.
+- Rodada 4: 8,9 min. Barra sempre subindo e próxima do tempo real: 9% em 1:00,
+  35% em 3:01, 58% em 5:02, 82% em 7:03, 94% em 8:24.
+- Os 2 avisos do build num clone novo são do SDL3 do SDK (`lld-link` ignorando
+  `--version-script` e `--no-undefined`), inofensivos.

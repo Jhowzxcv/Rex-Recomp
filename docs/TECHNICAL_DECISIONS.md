@@ -256,3 +256,27 @@ desempenho do runtime vêm desligados no build Release.
 `init-project` — que para quando o projeto já existe, como num clone — para o
 `prepare-assets`, com reserva no `package-dist`. Nenhuma imagem do jogo entra
 no repositório.
+
+## D-019 — Instalação automática: game/ e setup/ (2026-12-14)
+
+Fluxo para quem baixa: clonar, deixar a cópia do jogo em `game/` (ISO ou pasta
+com `default.xex`; tudo ali é ignorado pelo git, menos o README) e dar dois
+cliques em `setup/setup.bat`. O `setup.bat` chama o `setup.ps1` no Windows
+PowerShell 5.1 (que todo Windows tem) com `-ExecutionPolicy Bypass` só para
+esse processo; ele confere Git, Python 3.13 e PowerShell 7 (instala pelo
+winget com a confirmação da pessoa, que aceita as licenças nas telas do
+winget) e continua no PowerShell 7 com os scripts do projeto: submódulo, VS
+Build Tools (instalador oficial, UAC e licença na tela), CMake e Ninja
+(`setup-toolchain -Only`), SDK só em Release, `prepare-assets` a partir de
+`game/`, `codegen`, `build-game` e `package-dist -Shortcut`. Cada etapa pula
+o que já está pronto; o passo a passo manual continua em `docs/INSTALL.md`.
+
+Barra de progresso no console: cada etapa roda num thread job e duas barras
+(`Write-Progress`) mostram o geral, com pesos pelo tempo medido do zero, e a
+etapa, que segue o contador do Ninja (`[N/M]` do log) e os GB copiados. O
+progresso interno dos scripts fica silenciado. Os scripts Python passam a
+rodar com `-X utf8` (o `-I` ignora `PYTHONIOENCODING`).
+
+Limpeza na mesma mudança: saíram `jogar.bat` + `scripts/play.ps1` (o atalho e
+a tela de configurações os substituem) e um arquivo vazio de experimento; os
+padrões com caminhos desta máquina viraram `game/extracted` e `GENREX_XENIA`.

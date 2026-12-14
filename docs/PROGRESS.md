@@ -22,6 +22,9 @@
   janela, resolução interna até 3×, FXAA, filtro, taxa de quadros 30/60/monitor/
   sem limite, FPS na tela), áudio, controles e idioma; grava o `genrex.toml` e
   inicia o jogo. FPS no jogo com F5.
+- **Instalação automática** (D-019, T-026): clonar, jogo em `game/` e dois
+  cliques em `setup/setup.bat` — atalho na área de trabalho em ~9 min (do zero,
+  com o Visual Studio já instalado), com barra de progresso.
 - **Falta:** a campanha inteira (7 missões + hubs) — jogar com controle é o
   caminho; teste de resistência longo em andamento.
 
