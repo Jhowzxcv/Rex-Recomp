@@ -224,3 +224,27 @@ coletadas no crash em vetor estático (sem heap) e o `dbghelp.dll` vem só do
 System32. Leitura: `scripts/read_crash_dump.py` (pilhas de todas as threads
 traduzidas para `sub_XXXXXXXX`, memória guest por endereço). O dump contém
 memória do jogo e fica nesta máquina (regra 1).
+
+## D-018 — Tela de configurações antes do jogo (2026-12-14)
+
+O jogo abria direto, com as opções só no `genrex.toml` ou no F4 (que vale só
+para a sessão: o runtime não grava o arquivo). Decisão: `Rex-Recomp.exe`
+(`launcher/`), programa próprio em Win32 + Direct3D 11 + Dear ImGui (a cópia do
+SDK, licença MIT, compilada no nosso CMake sem ligar ao runtime). Lê o
+`genrex.toml` ao lado, mostra Vídeo / Áudio / Controles / Jogo, grava só as
+chaves que gerencia (`launcher/launcher_config.h`, editor por linhas que
+preserva `title.game_root`, `hid.drivers` e comentários; testado em
+`tests/cpp/test_launcher_config.cpp`) e inicia o `genrex.exe` com as mesmas
+pastas do pacote. Navega por teclado e controle; START joga, Esc fecha. O
+atalho da área de trabalho aponta para ele; `jogar.bat` segue abrindo direto.
+
+Taxa de quadros (T-025): o jogo desenha um quadro por vblank do console. Com
+VSync o runtime gera o vblank a `gpu.vblank_rate` (0 = 60 Hz do modo de vídeo);
+sem VSync, o mais rápido possível. `gpu.frame_limit` limita só a apresentação,
+não o jogo. Por isso a tela oferece "Taxa de quadros" em vez de VSync + limite:
+60 (original), taxa do monitor (VSync com `gpu.vblank_rate` = frequência lida
+do DWM), 30 (vblank a 30 Hz) e sem limite (VSync desligado).
+
+O FPS mostrado no jogo (F5, `genrex.show_fps`) é um overlay próprio que conta
+as chamadas do jogo a `VdSwap` (hook em `0x824C4B10`), porque os contadores de
+desempenho do runtime vêm desligados no build Release.

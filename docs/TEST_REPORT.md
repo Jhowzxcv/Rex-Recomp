@@ -266,3 +266,24 @@ Só entra aqui o que foi executado, com data, comando e resultado real.
 - `py -3.13 -I -m unittest discover -s tests`: 27/27 ok (5 novos do leitor com
   minidump sintético: listas de memória de 32 e 64 bits, call rel32/indireto,
   janela física 0xE0000000).
+
+### T-025 Tela de configurações, FPS e taxa de quadros (2026-12-14, Release)
+- Overlay de FPS (hook em `VdSwap`): "60 FPS / 16.7 ms" na queda livre e na
+  tela de título, nas configurações padrão.
+- `Rex-Recomp.exe` com cliques sintéticos (`PostMessage`): marcar "Mostrar FPS",
+  escolher "Janela", Salvar → `genrex.toml` com as chaves novas e `title.game_root`,
+  `hid.drivers` e o comentário intactos; JOGAR → `genrex.exe` com as pastas do
+  pacote, o launcher fecha, o jogo abre em janela 1280×720 com o contador.
+- `tests/run_cpp_tests.ps1`: `test_launcher_config` ok (preserva chaves não
+  gerenciadas, ida e volta idêntica, sem chaves repetidas, valores inválidos).
+- Resolução interna 2×: queda livre a 60 FPS sem artefatos visíveis.
+- Taxa de quadros, roteiro `perf_skydive` com capturas nos mesmos instantes:
+  VSync ligado (padrão) = 60 FPS; VSync desligado = 324–425 FPS, com
+  `gpu.frame_limit=144` ainda 324 (o limite vale só para a tela); queda livre
+  aos 75 s e Boogie Pack aos 100 s nas três rodadas, então o jogo não acelera
+  com o FPS. VSync ligado + `gpu.vblank_rate=180.002` (frequência do monitor
+  lida do DWM): 180 FPS nas 5 amostras de 40 a 100 s.
+- Limite: a vida no Boogie Pack (barra em `0x43F24C78`) caiu 147 → 53 → 9 de
+  100 a 120 s a 60 FPS; a 180 o endereço mudou e não houve comparação numérica
+  (pela imagem, vida baixa nos mesmos instantes). Acima de 300 FPS o Rex morreu
+  mais cedo em duas rodadas — por isso "Sem limite" fica como opção, não padrão.

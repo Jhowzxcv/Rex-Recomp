@@ -18,6 +18,10 @@
 - **Dump automático no crash** (D-017, T-024): cada crash grava um dump de
   ~0,75 GB com a memória do guest e as pilhas de todas as threads, lido por
   `scripts/read_crash_dump.py` — um crash basta para o diagnóstico.
+- **Tela de configurações** `Rex-Recomp.exe` (D-018, T-025): vídeo (modo,
+  janela, resolução interna até 3×, FXAA, filtro, taxa de quadros 30/60/monitor/
+  sem limite, FPS na tela), áudio, controles e idioma; grava o `genrex.toml` e
+  inicia o jogo. FPS no jogo com F5.
 - **Falta:** a campanha inteira (7 missões + hubs) — jogar com controle é o
   caminho; teste de resistência longo em andamento.
 

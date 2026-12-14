@@ -40,8 +40,10 @@ Se o pacote do jogo vier compactado de terceiros, passe-o antes por
 
 - **No repositório:** `jogar.bat` (tela cheia, controle físico e teclado;
   `jogar.bat -Windowed` para janela 1280×720). Saves em `saves/user/`.
-- **Pacote:** `dist/genrex/jogar.bat` — saves em `dist/genrex/user/`, logs em
-  `dist/genrex/logs/`, configuração em `dist/genrex/genrex.toml`.
+- **Pacote:** `dist/genrex/Rex-Recomp.exe` — tela de configurações (vídeo,
+  áudio, controles, idioma) que grava o `genrex.toml` e inicia o jogo pelo botão
+  JOGAR ou pelo START do controle (D-018). `dist/genrex/jogar.bat` inicia direto.
+  Saves em `dist/genrex/user/`, logs em `dist/genrex/logs/`.
 
 Controles: controle de Xbox 360/One (SDL3 + XInput, vibração). Teclado como
 controle (`hid.mnk_mode`, ligado pelos lançadores do projeto; com um controle
@@ -52,7 +54,8 @@ padrão do SDK, mudam em F4). O mapeamento de teclado ainda não foi testado à 
 neste port — os testes automáticos usam o controle virtual.
 
 Teclas do runtime: **F3** sobreposição de debug, **F4** configurações (resolução,
-vsync, áudio, controles), **F7** conquistas, **`** console.
+vsync, áudio, controles), **F5** contador de FPS (`genrex.show_fps`), **F7**
+conquistas, **`** console.
 
 Configurações úteis (linha de comando `--nome=valor` ou `genrex.toml`):
 
