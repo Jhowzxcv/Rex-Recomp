@@ -26,12 +26,17 @@ recompilação estática do `default.xex` sobre o ReXGlue SDK. Autor: **Jhowzxcv
 ```powershell
 pwsh scripts/setup-toolchain.ps1        # ferramentas portáteis em tools/
 pwsh scripts/build-sdk.ps1              # compila e instala o ReXGlue SDK
-pwsh scripts/prepare-assets.ps1 -Source <pasta do disco ou .iso>   # jogo -> assets/
+pwsh scripts/prepare-assets.ps1 -Source <pasta do disco ou .iso>   # jogo -> assets/ (+ conquistas e ícone)
 pwsh scripts/init-project.ps1           # só na primeira vez (já feito neste repositório)
 pwsh scripts/codegen.ps1                # PowerPC -> C++ (generated/), com checagem
 pwsh scripts/build-game.ps1 -Config Release
-pwsh scripts/package-dist.ps1           # opcional: dist/genrex/ pronto para jogar
+pwsh scripts/package-dist.ps1 -Shortcut # dist/genrex/ + atalho "Rex-Recomp" na área de trabalho
 ```
+
+O ícone do atalho e da tela de configurações sai da cópia do jogo de cada um: o
+`prepare-assets` extrai as conquistas e o ícone do título do `default.xex` para
+`assets/metadata/` e o `package-dist` gera `dist/genrex/icon.ico`. O repositório
+não traz nenhuma imagem do jogo.
 
 Se o pacote do jogo vier compactado de terceiros, passe-o antes por
 `scripts/scan-game-archive.ps1` (Defender + estrutura + assinaturas).

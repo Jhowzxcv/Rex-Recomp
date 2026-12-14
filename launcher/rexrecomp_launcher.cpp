@@ -544,8 +544,18 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int show) {
 
   const POINT origin{0, 0};
   const float scale = ImGui_ImplWin32_GetDpiScaleForMonitor(MonitorFromPoint(origin, MONITOR_DEFAULTTOPRIMARY));
+  // icon.ico: o ícone do jogo que o package-dist gera da cópia do jogador.
   HICON icon_large = nullptr, icon_small = nullptr;
-  if (app.has_game) ExtractIconExW(app.game.c_str(), 0, &icon_large, &icon_small, 1);
+  const fs::path icon_file = app.dir / "icon.ico";
+  if (fs::exists(icon_file)) {
+    icon_large = static_cast<HICON>(LoadImageW(nullptr, icon_file.c_str(), IMAGE_ICON,
+                                               GetSystemMetrics(SM_CXICON),
+                                               GetSystemMetrics(SM_CYICON), LR_LOADFROMFILE));
+    icon_small = static_cast<HICON>(LoadImageW(nullptr, icon_file.c_str(), IMAGE_ICON,
+                                               GetSystemMetrics(SM_CXSMICON),
+                                               GetSystemMetrics(SM_CYSMICON), LR_LOADFROMFILE));
+  }
+  if (!icon_large && app.has_game) ExtractIconExW(app.game.c_str(), 0, &icon_large, &icon_small, 1);
 
   WNDCLASSEXW wc{sizeof(wc), CS_CLASSDC, WndProc, 0, 0, instance, icon_large, nullptr, nullptr,
                  nullptr, L"RexRecompLauncher", icon_small};

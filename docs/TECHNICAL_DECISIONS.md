@@ -248,3 +248,11 @@ do DWM), 30 (vblank a 30 Hz) e sem limite (VSync desligado).
 O FPS mostrado no jogo (F5, `genrex.show_fps`) é um overlay próprio que conta
 as chamadas do jogo a `VdSwap` (hook em `0x824C4B10`), porque os contadores de
 desempenho do runtime vêm desligados no build Release.
+
+Ícone (2026-12-14): o atalho e a janela da tela usam o ícone do título que o
+`rexglue init achievements` extrai do `default.xex` do jogador
+(`metadata/icons/title.png`), convertido para `dist/genrex/icon.ico` pelo
+`package-dist` (`-Shortcut` cria o atalho). A extração passou do
+`init-project` — que para quando o projeto já existe, como num clone — para o
+`prepare-assets`, com reserva no `package-dist`. Nenhuma imagem do jogo entra
+no repositório.

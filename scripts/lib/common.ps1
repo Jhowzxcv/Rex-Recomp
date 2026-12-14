@@ -101,3 +101,52 @@ function ConvertTo-WinArgument([string] $Arg) {
 }
 
 function Join-WinArguments([string[]] $List) { ($List | ForEach-Object { ConvertTo-WinArgument $_ }) -join ' ' }
+
+# PNG -> .ico com vários tamanhos (entradas PNG, Windows Vista+). Usado para o
+# ícone do jogo, que vem da cópia do jogador (rexglue init achievements grava
+# metadata/icons/title.png): o repositório não traz imagem do jogo.
+function ConvertTo-GenRexIcon([string] $Png, [string] $Ico, [int[]] $Sizes = @(16, 24, 32, 48, 64, 128, 256)) {
+    Add-Type -AssemblyName System.Drawing
+    $orig = [System.Drawing.Image]::FromFile((Resolve-Path -LiteralPath $Png).Path)
+    try {
+        $images = foreach ($s in $Sizes) {
+            $bmp = [System.Drawing.Bitmap]::new($s, $s, [System.Drawing.Imaging.PixelFormat]::Format32bppArgb)
+            $g = [System.Drawing.Graphics]::FromImage($bmp)
+            $g.InterpolationMode = 'HighQualityBicubic'; $g.PixelOffsetMode = 'HighQuality'
+            $g.DrawImage($orig, 0, 0, $s, $s); $g.Dispose()
+            $ms = [IO.MemoryStream]::new(); $bmp.Save($ms, [System.Drawing.Imaging.ImageFormat]::Png); $bmp.Dispose()
+            , $ms.ToArray()
+        }
+    } finally { $orig.Dispose() }
+    $out = [IO.MemoryStream]::new()
+    $w = [IO.BinaryWriter]::new($out)
+    $w.Write([uint16]0); $w.Write([uint16]1); $w.Write([uint16]$Sizes.Count)   # ICONDIR
+    $offset = 6 + 16 * $Sizes.Count
+    for ($i = 0; $i -lt $Sizes.Count; $i++) {                                  # ICONDIRENTRY
+        $d = if ($Sizes[$i] -ge 256) { 0 } else { $Sizes[$i] }
+        $w.Write([byte]$d); $w.Write([byte]$d); $w.Write([byte]0); $w.Write([byte]0)
+        $w.Write([uint16]1); $w.Write([uint16]32); $w.Write([uint32]$images[$i].Length); $w.Write([uint32]$offset)
+        $offset += $images[$i].Length
+    }
+    foreach ($img in $images) { $w.Write($img) }
+    $w.Flush()
+    [IO.File]::WriteAllBytes($Ico, $out.ToArray())
+    $w.Dispose()
+}
+
+# Conquistas e ícone do jogo (rexglue init achievements) -> $Dest, onde o runtime
+# procura (SDK: folders-and-storage.md, "Metadata"): achievements.toml e icons/,
+# com o ícone do título em icons/title.png. Derivado do jogo do jogador, por isso
+# vai para assets/ (gitignored). Falha não é fatal: o jogo roda sem.
+function Invoke-GenRexMetadata([string] $Xex, [string] $Dest, [string] $LogDir) {
+    $rex = Get-RexglueExe -PreferInstall
+    $log = Join-Path $LogDir ("achievements-{0}.log" -f (Get-GenRexStamp))
+    & $rex --log-file $log init achievements $Xex $Dest *>&1 | Select-Object -Last 3 | Out-Host
+    if ($LASTEXITCODE -ne 0) {
+        Write-Warning "init achievements falhou ($LASTEXITCODE): sem nomes/ícones de conquistas e sem ícone do jogo — ver $log"
+        $global:LASTEXITCODE = 0
+        return $false
+    }
+    Write-Host "[ok] conquistas e ícone do jogo em $Dest"
+    return $true
+}

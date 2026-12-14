@@ -62,11 +62,7 @@ if ($entry.Success) {
 }
 
 if (-not $NoAchievements) {
-    $meta = Join-Path $Root 'assets\metadata'
-    $alog = Join-Path $LogDir "achievements-$stamp.log"
-    & $rex --log-file $alog init achievements ./assets/default.xex $meta *>&1 | Select-Object -Last 5
-    if ($LASTEXITCODE -ne 0) { Write-Warning "init achievements falhou ($LASTEXITCODE) — o jogo roda sem; ver $alog" }
-    else { Write-Host "[ok] conquistas em $meta" }
+    $null = Invoke-GenRexMetadata -Xex $xex -Dest (Join-Path $Root 'assets\metadata') -LogDir $LogDir
 }
 
 Write-Host "`nArquivos do projeto:"

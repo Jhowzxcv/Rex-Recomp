@@ -18,6 +18,8 @@
 .PARAMETER ExpectTitleId  Title ID esperado (padrão 415608AD). Use '' para não exigir
                    (só no teste com a ISO de exemplo do SDK).
 .PARAMETER SkipImageHash  Não calcula os hashes da imagem (o scan já pode ter feito).
+.PARAMETER NoMetadata  Não extrai conquistas e ícone do jogo (rexglue init achievements)
+                       para <Dest>\metadata.
 
   Saída: 0 = pronto; 1 = erro; 2 = arquivo não é o jogo esperado.
 #>
@@ -26,7 +28,8 @@ param(
     [Parameter(Mandatory)] [string] $Source,
     [string] $Dest,
     [string] $ExpectTitleId = '415608AD',
-    [switch] $SkipImageHash
+    [switch] $SkipImageHash,
+    [switch] $NoMetadata
 )
 
 $ErrorActionPreference = 'Stop'
@@ -145,6 +148,11 @@ if ($ExpectTitleId -and $titleId -ne $ExpectTitleId) {
     Write-Host "`n[REPROVADO] Title ID $titleId difere do esperado $ExpectTitleId." -ForegroundColor Red
     $verdict = 2
 } else {
+    if (-not $NoMetadata) {
+        # Conquistas e ícone do jogo para o runtime, o launcher e o atalho (package-dist).
+        Write-Step 'Conquistas e ícone do jogo'
+        $report.metadata = Invoke-GenRexMetadata -Xex $xexFile.FullName -Dest (Join-Path $Dest 'metadata') -LogDir $LogDir
+    }
     Write-Host "`n[PRONTO] $Dest preparado." -ForegroundColor Green
 }
 $report.verdict = $verdict
