@@ -11,6 +11,10 @@
 - **Para jogar:** `jogar.bat` (ou `dist/genrex/jogar.bat`), guia em
   `docs/INSTALL.md`, roteiro de campanha em `docs/PLAYTEST.md`.
 - **Revisão independente** do Codex feita e corrigida (AR-003).
+- **Crash do playtest corrigido na causa** (D-016, T-023): as conquistas
+  enfileiravam um APC falso que desincronizava a thread principal e a de
+  render; depois de lutas o render lia modelos destruídos. Crash reports agora
+  são simbolizados com `scripts/symbolize_crash.py`.
 - **Falta:** a campanha inteira (7 missões + hubs) — jogar com controle é o
   caminho; teste de resistência longo em andamento.
 

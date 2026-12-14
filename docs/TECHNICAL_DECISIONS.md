@@ -173,3 +173,32 @@ injetar estado de controle; o caminho suportado é um driver de entrada
 ligado só por `--hid.drivers=script`, lendo o roteiro de `GENREX_INPUT_SCRIPT`.
 Formato e uso em `docs/TESTING.md`. O analisador é cabeçalho sem estado, testado
 em C++ (`tests/run_cpp_tests.ps1`).
+
+## D-016 — XOVERLAPPED das conquistas zerado na criação (2026-12-13)
+
+Crashes no playtest (3 sessões, 2–5 min de jogo, sempre depois de lutas) na
+thread de render (guest 0x1A): `sub_82FC8590` (paleta de ossos de modelo
+animado) e `sub_8225BFC8` (`IsKindOf`) lendo objetos já destruídos. Toda sessão
+com crash teve antes `DeliverAPCs: normal_routine 00000034 not found`.
+
+Causa, medida com hooks de diagnóstico (T-023): o gerenciador de conquistas é
+criado no boot (`sub_82F1FDF0`, `operator new` de 0x7C bytes) e o construtor não
+inicializa o XOVERLAPPED em +0x58 — o jogo só preenche o hEvent. O bloco vem
+reciclado do heap; +0x68 (`pCompletionRoutine`) traz 0x34, o cabeçalho de
+tamanho de um bloco liberado. A cada `XUserWriteAchievements` o runtime
+enfileira esse valor como APC; o APC acorda a thread principal dentro da espera
+alertável `sub_82314E00` (chamador 0x82314E2C), que só repete a espera quando o
+resultado é -1 e sai com 0xC0 como se o job de render tivesse terminado. As
+threads ficam desencontradas e a destruição de objetos (lutas) vira
+uso-depois-de-liberar no render.
+
+Decisão: hook próprio em `0x82F1FE18` (logo após o `operator new`) que zera os
+0x1C bytes do XOVERLAPPED, como a memória nova do console — o jogo não usa
+rotina de conclusão. Um vigia em `0x82449BF4` registra no log qualquer espera
+alertável interrompida por APC (com o chamador), porque neste jogo isso quebra
+a sincronia.
+
+Rejeitados: os guardas do Codex que pulam ponteiros ilegíveis em
+`sub_82FC8590`/`sub_8225BFC8` (tratam o sintoma; o crash migrou para outro ponto
+na sessão seguinte) e mudar o SDK para ignorar APCs inválidos (mais geral, mas
+exigiria manter um patch do submódulo; o hook resolve na origem).

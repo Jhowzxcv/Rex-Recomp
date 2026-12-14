@@ -232,3 +232,20 @@ Só entra aqui o que foi executado, com data, comando e resultado real.
   threads 62–68.
 - Limite: o loop dos créditos exercita vídeo de fundo, Scaleform e áudio, não
   gameplay; resistência em fase fica para o playtest.
+
+### T-023 Crash do render depois de lutas: causa e correção (2026-12-13, Release)
+- Crash reports simbolizados com `scripts/symbolize_crash.py` (tabela
+  guest→host do próprio exe): 3 crashes do playtest na mesma thread e no mesmo
+  laço de render (`sub_82609E68 → sub_82315030 → sub_82FE0220 → sub_82FE00A8`).
+- Hooks de diagnóstico, roteiro `tests/input/perf_skydive.txt`, save de teste:
+  bloco do gerenciador de conquistas com +0x68 = 0x34 na criação; aos ~72 s,
+  `DeliverAPCs: normal_routine 00000034` e espera alertável interrompida
+  (handle F800007C, chamador 0x82314E2C) — `logs/run/20261213-234434-Release`.
+- Com a correção (D-016), mesmo roteiro por 130 s: 0 APC falso, 0 espera
+  interrompida, 0 crash (`20261213-234847-Release`). Repetido com as conquistas
+  do save apagadas: "Achievement unlocked: 00000001" gravada sem APC nem espera
+  interrompida (`20261213-235118-Release`).
+- `py -3.13 -I -m unittest discover -s tests`: 22/22 ok (3 novos do
+  simbolizador, com PE32+ sintético).
+- Limite: o crash em si só aparecia em luta; a confirmação final é o playtest
+  com o build corrigido.
