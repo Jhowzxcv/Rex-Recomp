@@ -57,7 +57,7 @@ foreach ($c in $Config) {
         $text = Get-Content -LiteralPath $log -Raw
         if ($text -match '=== ANALYSIS ERRORS ===') {
             Write-Host 'O build parou no codegen. Resumo:'
-            py -3.13 -I (Join-Path $Root 'scripts\codegen_errors.py') $log --functions (Join-Path $Root 'config\functions.toml')
+            py -3.13 -I -X utf8 (Join-Path $Root 'scripts\codegen_errors.py') $log --functions (Join-Path $Root 'config\functions.toml')
             Write-Host 'Para aplicar os alvos de bl e repetir: pwsh scripts/codegen.ps1 -Apply'
         } else {
             Select-String -LiteralPath $log -Pattern '(error|erro)[: ]|FAILED:|undefined symbol|LNK\d{4}' |

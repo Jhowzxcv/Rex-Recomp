@@ -2,8 +2,10 @@
   Funções comuns aos scripts do projeto. Uso: . "$PSScriptRoot\lib\common.ps1"
 #>
 
-# Acentos corretos na saída de Python e de programas nativos.
-[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
+# Acentos corretos na saída de Python e de programas nativos: o PowerShell lê a
+# saída como UTF-8, e os scripts Python rodam com "py -3.13 -I -X utf8" (o -I
+# ignora variáveis PYTHON*, então o PYTHONIOENCODING só vale sem -I).
+try { [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false) } catch { }
 $env:PYTHONIOENCODING = 'utf-8'
 
 # $PSScriptRoot aqui é scripts\lib (vale também quando o arquivo é dot-sourced).
@@ -71,7 +73,7 @@ function Get-FreeGB([string] $Path = $script:GenRexRoot) {
 
 # Roda o inspect_game.py (Python isolado, -I) e devolve o JSON como objeto.
 function Invoke-InspectGame([string] $Target, [string] $JsonOut, [switch] $NoHash) {
-    $py = @('-3.13', '-I', (Join-Path $script:GenRexRoot 'scripts\inspect_game.py'), $Target, '--json', $JsonOut)
+    $py = @('-3.13', '-I', '-X', 'utf8', (Join-Path $script:GenRexRoot 'scripts\inspect_game.py'), $Target, '--json', $JsonOut)
     if ($NoHash) { $py += '--no-hash' }
     & py @py | Out-Null
     if ($LASTEXITCODE -ne 0) { throw "inspect_game.py falhou ($LASTEXITCODE) em $Target" }

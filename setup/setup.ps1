@@ -152,6 +152,7 @@ function Invoke-Step([string] $Name, [double] $Weight, [string] $Script, [hashta
     Show-Progress $Name $Weight 0 $null
     $job = Start-ThreadJob -ArgumentList $Script, $Params -ScriptBlock {
         param($path, $arguments)
+        $ProgressPreference = 'SilentlyContinue'   # só as barras do setup aparecem
         $global:LASTEXITCODE = 0
         & $path @arguments
         "__GENREX_EXIT__=$LASTEXITCODE"
