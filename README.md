@@ -30,7 +30,9 @@ menus, gameplay da primeira fase, saves, conquistas e áudio, sem crash nos test
 
 O setup instala o que faltar (perguntando antes), compila tudo na sua máquina e
 cria o atalho **Rex-Recomp** na área de trabalho, que abre a tela de
-configurações e o jogo. A primeira vez leva de 30 a 60 minutos; se algo falhar,
+configurações e o jogo. Na máquina de teste (Ryzen 5 7600, Visual Studio já instalado) o setup levou
+12 minutos, mais 2 do clone; instalar o Visual Studio Build Tools soma o tempo
+do download. Uma barra na janela mostra o progresso. Se algo falhar,
 corrija e rode de novo — as etapas prontas são puladas.
 
 Passo a passo manual, requisitos e diagnóstico: **[docs/INSTALL.md](docs/INSTALL.md)**.

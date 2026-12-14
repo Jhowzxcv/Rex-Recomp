@@ -96,69 +96,155 @@ New-Item -ItemType Directory -Force -Path $logDir | Out-Null
 $transcript = Join-Path $logDir ('setup-{0}.log' -f (Get-Date -Format 'yyyyMMdd-HHmmss'))
 Start-Transcript -Path $transcript | Out-Null
 $started = Get-Date
+[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
 
-function Invoke-Step([string] $Name, [scriptblock] $Body) {
+# Barra de progresso: geral (Id 1) e da etapa (Id 2). O peso de cada etapa é a
+# parte do tempo que ela levou numa instalação do zero (T-026): compilar o SDK e
+# o jogo é quase tudo. Nas compilações, a etapa segue o contador do Ninja.
+$script:WeightDone = 0.0
+$script:WeightTotal = 100.0
+
+function Show-Progress([string] $Step, [double] $Weight, [double] $Fraction, [string] $Detail) {
+    $f = [Math]::Max(0.0, [Math]::Min(1.0, $Fraction))
+    $overall = [int][Math]::Min(100, ($script:WeightDone + $Weight * $f) * 100 / $script:WeightTotal)
+    $elapsed = (Get-Date) - $started
+    $status = '{0}%   {1}   ({2:mm\:ss})' -f $overall, $Step, $elapsed
+    Write-Progress -Id 1 -Activity 'Instalando o Rex-Recomp' -Status $status -PercentComplete $overall
+    if ($Detail) {
+        Write-Progress -Id 2 -ParentId 1 -Activity 'Etapa' -Status $Detail -PercentComplete ([int]($f * 100))
+    }
+}
+
+function Complete-Step([double] $Weight) {
+    $script:WeightDone += $Weight
+    Write-Progress -Id 2 -ParentId 1 -Activity ' ' -Completed
+}
+
+# Último "[N/M]" do Ninja no log mais novo de logs\build que casa com $Pattern.
+function Get-NinjaProgress([string] $Pattern, [datetime] $Since) {
+    $log = Get-ChildItem -LiteralPath (Join-Path $Root 'logs\build') -Filter $Pattern -ErrorAction SilentlyContinue |
+        Where-Object { $_.CreationTime -ge $Since.AddSeconds(-5) } |
+        Sort-Object LastWriteTime -Descending | Select-Object -First 1
+    if (-not $log) { return $null }
+    $lines = @(Get-Content -LiteralPath $log.FullName -Tail 60 -ErrorAction SilentlyContinue)
+    for ($i = $lines.Count - 1; $i -ge 0; $i--) {
+        if ($lines[$i] -match '^\[(\d+)/(\d+)\]') { return @([int]$Matches[1], [int]$Matches[2]) }
+    }
+    return $null
+}
+
+function Get-FolderBytes([string] $Path) {
+    $sum = (Get-ChildItem -LiteralPath $Path -Recurse -File -ErrorAction SilentlyContinue | Measure-Object Length -Sum).Sum
+    if ($sum) { return [double]$sum }
+    return 0.0
+}
+
+# Fração por tempo, para etapas sem contador: sobe até 95% no tempo esperado.
+function Get-TimeFraction([double] $Seconds, [double] $Expected) {
+    return [Math]::Min(0.95, $Seconds / $Expected)
+}
+
+# Roda um script do projeto em segundo plano e atualiza a barra enquanto ele
+# trabalha. $Fraction recebe (segundos, início) e devolve @(fração 0..1, texto).
+function Invoke-Step([string] $Name, [double] $Weight, [string] $Script, [hashtable] $Params, [scriptblock] $Fraction) {
     Write-Stage $Name
-    $global:LASTEXITCODE = 0
+    $stepStart = Get-Date
+    Show-Progress $Name $Weight 0 $null
+    $job = Start-ThreadJob -ArgumentList $Script, $Params -ScriptBlock {
+        param($path, $arguments)
+        $global:LASTEXITCODE = 0
+        & $path @arguments
+        "__GENREX_EXIT__=$LASTEXITCODE"
+    }
+    $exit = $null
     try {
-        & $Body
+        while ($true) {
+            foreach ($item in @(Receive-Job -Job $job)) {
+                if ($item -is [string] -and $item.StartsWith('__GENREX_EXIT__=')) { $exit = [int]$item.Substring(16) }
+                else { $item | Out-Host }
+            }
+            if ($job.State -notin 'NotStarted', 'Running') { break }
+            $result = @(0.0, $null)
+            if ($Fraction) { $result = @(& $Fraction ((Get-Date) - $stepStart).TotalSeconds $stepStart) }
+            Show-Progress $Name $Weight $result[0] $result[1]
+            Start-Sleep -Milliseconds 500
+        }
+        foreach ($item in @(Receive-Job -Job $job -ErrorAction Stop)) {
+            if ($item -is [string] -and $item.StartsWith('__GENREX_EXIT__=')) { $exit = [int]$item.Substring(16) }
+            else { $item | Out-Host }
+        }
     } catch {
         Stop-Setup "$Name — $($_.Exception.Message)"
+    } finally {
+        Remove-Job -Job $job -Force -ErrorAction SilentlyContinue
     }
-    if ($LASTEXITCODE -ne 0) { Stop-Setup "$Name falhou (código $LASTEXITCODE). Detalhes: $transcript" }
+    if ($null -eq $exit) { Stop-Setup "$Name parou sem terminar. Detalhes: $transcript" }
+    if ($exit -ne 0) { Stop-Setup "$Name falhou (código $exit). Detalhes: $transcript" }
+    Complete-Step $Weight
+}
+
+function Skip-Step([string] $Name, [double] $Weight, [string] $Why) {
+    Write-Stage $Name
+    Write-Host "[ok] $Why"
+    Complete-Step $Weight
 }
 
 Push-Location $Root
 try {
-    Invoke-Step 'ReXGlue SDK (submódulo)' {
-        if (Test-Path (Join-Path $Root 'third_party\rexglue-sdk\CMakeLists.txt')) {
-            Write-Host '[ok] já baixado'
-            return
-        }
+    # Pesos (somam 100): ferramentas 3, SDK 35, jogo 6, recompilação 8, compilação 46, pacote 2.
+    $name = 'ReXGlue SDK (submódulo)'
+    if (Test-Path (Join-Path $Root 'third_party\rexglue-sdk\CMakeLists.txt')) {
+        Skip-Step $name 0 'já baixado'
+    } else {
+        Write-Stage $name
         if (-not (Test-Path (Join-Path $Root '.git'))) {
-            throw 'o projeto não veio de um "git clone" e o SDK é um submódulo. Baixe com: git clone --recurse-submodules https://github.com/Jhowzxcv/Rex-Recomp'
+            Stop-Setup 'o projeto não veio de um "git clone" e o SDK é um submódulo. Baixe com: git clone --recurse-submodules https://github.com/Jhowzxcv/Rex-Recomp'
         }
         git -C $Root submodule update --init --recursive
+        if ($LASTEXITCODE -ne 0) { Stop-Setup "o git não baixou o SDK (código $LASTEXITCODE)." }
     }
 
-    Invoke-Step 'Visual Studio Build Tools (MSVC, Clang, Windows SDK)' {
-        $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
-        $vs = $null
-        if (Test-Path $vswhere) {
-            $vs = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 `
-                Microsoft.VisualStudio.Component.VC.Llvm.Clang -property installationPath
-        }
-        if ($vs) {
-            Write-Host "[ok] já instalado: $vs"
-            return
-        }
+    $name = 'Visual Studio Build Tools (MSVC, Clang, Windows SDK)'
+    $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
+    $vs = $null
+    if (Test-Path $vswhere) {
+        $vs = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 `
+            Microsoft.VisualStudio.Component.VC.Llvm.Clang -property installationPath
+    }
+    if ($vs) {
+        Skip-Step $name 0 "já instalado: $vs"
+    } else {
         Write-Host 'Vai abrir o instalador oficial da Microsoft: aceite o UAC e a licença na tela.' -ForegroundColor Yellow
-        & (Join-Path $Root 'scripts\install-vs-buildtools.ps1')
+        Invoke-Step $name 0 (Join-Path $Root 'scripts\install-vs-buildtools.ps1') @{} {
+            param($s) @(0.0, 'aguardando o instalador da Microsoft (download e instalação)')
+        }
     }
 
-    Invoke-Step 'Ferramentas de build (CMake e Ninja portáteis)' {
-        $cmake = Join-Path $Root 'tools\cmake\bin\cmake.exe'
-        $ninja = Join-Path $Root 'tools\ninja\ninja.exe'
-        if ((Test-Path $cmake) -and (Test-Path $ninja)) {
-            Write-Host '[ok] já baixadas'
-            return
+    $name = 'Ferramentas de build (CMake e Ninja portáteis)'
+    if ((Test-Path (Join-Path $Root 'tools\cmake\bin\cmake.exe')) -and (Test-Path (Join-Path $Root 'tools\ninja\ninja.exe'))) {
+        Skip-Step $name 3 'já baixadas'
+    } else {
+        Invoke-Step $name 3 (Join-Path $Root 'scripts\setup-toolchain.ps1') @{ Only = @('cmake', 'ninja') } {
+            param($s) @((Get-TimeFraction $s 25), 'baixando e conferindo o hash')
         }
-        & (Join-Path $Root 'scripts\setup-toolchain.ps1') -Only cmake, ninja
     }
 
-    Invoke-Step 'Compilando o ReXGlue SDK (só na primeira vez; demora alguns minutos)' {
-        if (Test-Path (Join-Path $Root 'third_party\rexglue-sdk\out\install\win-amd64\bin\rexglue.exe')) {
-            Write-Host '[ok] já compilado'
-            return
+    $name = 'Compilando o ReXGlue SDK (só na primeira vez)'
+    if (Test-Path (Join-Path $Root 'third_party\rexglue-sdk\out\install\win-amd64\bin\rexglue.exe')) {
+        Skip-Step $name 35 'já compilado'
+    } else {
+        Invoke-Step $name 35 (Join-Path $Root 'scripts\build-sdk.ps1') @{ Config = @('Release') } {
+            param($s, $since)
+            $n = Get-NinjaProgress 'sdk-install-Release-*.log' $since
+            if ($n -and $n[1] -gt 0) { @((0.43 + 0.57 * $n[0] / $n[1]), ('compilando: arquivo {0} de {1}' -f $n[0], $n[1])) }
+            else { @([Math]::Min(0.42, 0.43 * $s / 105), 'configurando') }
         }
-        & (Join-Path $Root 'scripts\build-sdk.ps1') -Config Release
     }
 
-    Invoke-Step 'Arquivos do jogo (pasta game/)' {
-        if (Test-Path (Join-Path $Root 'assets\default.xex')) {
-            Write-Host '[ok] já em assets/'
-            return
-        }
+    $name = 'Arquivos do jogo (pasta game/)'
+    if (Test-Path (Join-Path $Root 'assets\default.xex')) {
+        Skip-Step $name 6 'já em assets/'
+    } else {
         $source = $GameSource
         if (-not $source) {
             $gameDir = Join-Path $Root 'game'
@@ -173,28 +259,38 @@ try {
             }
         }
         if (-not $source) {
-            throw 'nenhum jogo em game/. Coloque lá a imagem do disco (.iso) ou a pasta do jogo com o default.xex (ver game/README.md).'
+            Write-Stage $name
+            Stop-Setup 'nenhum jogo em game/. Coloque lá a imagem do disco (.iso) ou a pasta do jogo com o default.xex (ver game/README.md).' 2
         }
         Write-Host "jogo: $source"
-        & (Join-Path $Root 'scripts\prepare-assets.ps1') -Source $source
-    }
-
-    Invoke-Step 'Recompilando o código do jogo (PowerPC -> C++)' {
-        & (Join-Path $Root 'scripts\codegen.ps1')
-    }
-
-    Invoke-Step 'Compilando o Rex-Recomp (na primeira vez demora)' {
-        & (Join-Path $Root 'scripts\build-game.ps1') -Config Release
-    }
-
-    Invoke-Step 'Montando o jogo e o atalho' {
-        if ($NoShortcut) {
-            & (Join-Path $Root 'scripts\package-dist.ps1')
-        } else {
-            & (Join-Path $Root 'scripts\package-dist.ps1') -Shortcut
+        $script:SourceBytes = if (Test-Path -LiteralPath $source -PathType Leaf) { [double](Get-Item -LiteralPath $source).Length } else { Get-FolderBytes $source }
+        Invoke-Step $name 6 (Join-Path $Root 'scripts\prepare-assets.ps1') @{ Source = $source } {
+            param($s)
+            $copied = Get-FolderBytes (Join-Path $Root 'assets')
+            $f = [Math]::Min(1.0, $copied / [Math]::Max(1.0, $script:SourceBytes))
+            if ($f -lt 0.99) { @((0.75 * $f), ('copiando: {0:N1} de {1:N1} GB' -f ($copied / 1GB), ($script:SourceBytes / 1GB))) }
+            else { @((0.75 + [Math]::Min(0.2, $s / 200)), 'conferindo os arquivos e extraindo conquistas e ícone') }
         }
     }
 
+    Invoke-Step 'Recompilando o código do jogo (PowerPC -> C++)' 8 (Join-Path $Root 'scripts\codegen.ps1') @{} {
+        param($s) @((Get-TimeFraction $s 60), 'traduzindo e validando ~122 mil funções')
+    }
+
+    Invoke-Step 'Compilando o Rex-Recomp' 46 (Join-Path $Root 'scripts\build-game.ps1') @{ Config = @('Release') } {
+        param($s, $since)
+        $n = Get-NinjaProgress 'game-Release-*.log' $since
+        if ($n -and $n[1] -gt 0) { @((0.26 + 0.74 * $n[0] / $n[1]), ('compilando: arquivo {0} de {1}' -f $n[0], $n[1])) }
+        else { @([Math]::Min(0.25, 0.26 * $s / 87), 'configurando') }
+    }
+
+    $packageParams = @{}
+    if (-not $NoShortcut) { $packageParams.Shortcut = $true }
+    Invoke-Step 'Montando o jogo e o atalho' 2 (Join-Path $Root 'scripts\package-dist.ps1') $packageParams {
+        param($s) @((Get-TimeFraction $s 10), 'copiando o jogo e criando o atalho')
+    }
+
+    Write-Progress -Id 1 -Activity 'Instalando o Rex-Recomp' -Completed
     $minutes = [Math]::Round(((Get-Date) - $started).TotalMinutes, 1)
     Write-Host ''
     Write-Host "[PRONTO] Rex-Recomp instalado em $minutes min." -ForegroundColor Green

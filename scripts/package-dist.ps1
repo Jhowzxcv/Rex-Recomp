@@ -51,10 +51,11 @@ mnk_mode = true
 "@
 $cfgPath = Join-Path $dst 'genrex.toml'
 if (Test-Path $cfgPath) {
-    Write-Host "genrex.toml existente preservado (o padrão novo foi para genrex.toml.padrao)"
-    $cfgPath = Join-Path $dst 'genrex.toml.padrao'
+    Write-Host 'genrex.toml existente preservado (configurações do jogador)'
+} else {
+    Set-Content -LiteralPath $cfgPath -Value $cfg -Encoding utf8
 }
-Set-Content -LiteralPath $cfgPath -Value $cfg -Encoding utf8
+Remove-Item -LiteralPath (Join-Path $dst 'genrex.toml.padrao') -ErrorAction SilentlyContinue   # sobra de versões antigas
 $bat = @"
 @echo off
 rem Rex-Recomp - autor: Jhowzxcv (https://github.com/Jhowzxcv)
