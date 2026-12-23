@@ -278,6 +278,13 @@ inline constexpr std::array<Choice, 3> kRenderScales = {{
     {3, "3x  (3840 x 2160)"},
 }};
 
+// Amostras por pixel da cena 3D (gpu.xenos.scene_msaa_samples, D-033).
+inline constexpr std::array<Choice, 3> kSceneSamples = {{
+    {4, "4x  (original)"},
+    {2, "2x"},
+    {1, "Desligado (mais FPS)"},
+}};
+
 // Taxa de quadros. O jogo desenha um quadro por vblank do console; com VSync o
 // runtime gera o vblank a gpu.vblank_rate (0 = 60 Hz do modo de vídeo), sem VSync
 // o mais rápido possível. gpu.frame_limit só limita a tela, não o jogo (T-025).
@@ -318,6 +325,7 @@ struct Options {
   int display = 0;           // índice em kDisplayModes
   int window_size = 0;       // índice em kWindowSizes
   int render_scale = 1;      // valor de kRenderScales
+  int scene_samples = 4;     // valor de kSceneSamples
   int frame_rate = kRate60;  // valor de kFrameRates
   bool show_fps = false;
   int anisotropic = 3;       // valor de kAnisotropic
@@ -356,6 +364,9 @@ inline Options ReadOptions(const TomlDoc& doc) {
 
   const int scale = static_cast<int>(ParseNumber(doc.GetRaw("gpu", "resolution_scale_x")).value_or(1));
   o.render_scale = std::clamp(scale, 1, 3);
+  const int samples =
+      static_cast<int>(ParseNumber(doc.GetRaw("gpu.xenos", "scene_msaa_samples")).value_or(4));
+  o.scene_samples = IndexOfValue(kSceneSamples, samples, -1) >= 0 ? samples : 4;
   const bool vsync = ParseBool(doc.GetRaw("gpu", "vsync")).value_or(true);
   const double vblank = ParseNumber(doc.GetRaw("gpu", "vblank_rate")).value_or(0.0);
   if (!vsync) {
@@ -411,6 +422,7 @@ inline void WriteOptions(const Options& o, TomlDoc& doc, double monitor_hz = 60.
   doc.SetRaw("gpu", "resolution_scale_x", TomlInt(o.render_scale));
   doc.SetRaw("gpu", "resolution_scale_y", TomlInt(o.render_scale));
   doc.SetRaw("gpu", "anisotropic_override", TomlInt(o.anisotropic));
+  doc.SetRaw("gpu.xenos", "scene_msaa_samples", TomlInt(o.scene_samples));
   doc.SetRaw("gpu.xenos", "swap_post_effect",
              TomlString(kAntialiasValues[static_cast<size_t>(std::clamp(o.antialias, 0, 2))]));
 

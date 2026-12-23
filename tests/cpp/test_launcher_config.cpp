@@ -44,13 +44,15 @@ void TestPreservesUnmanagedKeys() {
   o.language = 4;
   o.volume = 150;
   o.antialias = 1;
+  o.scene_samples = 2;
   WriteOptions(o, doc, 180.002);
   const std::string text = doc.Serialize();
   Check(text.find("game_root = \"C:\\\\jogo\\\\assets\"") != std::string::npos, "game_root intacto");
   Check(text.find("drivers = \"sdl3,xinput\"") != std::string::npos, "hid.drivers intacto");
   Check(text.find("# genrex - configuracao padrao") != std::string::npos, "comentário intacto");
   Check(text.find("fullscreen = false") != std::string::npos, "fullscreen trocado na linha existente");
-  Check(text.find("[gpu.xenos]\nswap_post_effect = \"fxaa\"") != std::string::npos, "tabela nova criada");
+  Check(text.find("[gpu.xenos]\nscene_msaa_samples = 2\nswap_post_effect = \"fxaa\"") != std::string::npos,
+        "tabela nova criada");
   Check(text.find("vblank_rate = 180.002") != std::string::npos, "taxa do monitor no vblank");
   Check(text.find("vsync = true") != std::string::npos, "taxa do monitor com VSync");
   Check(text.find("frame_limit = 0.0") != std::string::npos, "f64 com ponto decimal");
@@ -73,7 +75,8 @@ void TestDefaultsAndDottedKeys() {
   TomlDoc empty;
   empty.Parse("");
   const Options d = ReadOptions(empty);
-  Check(d.display == 0 && d.frame_rate == kRate60 && d.render_scale == 1, "padrões do runtime");
+  Check(d.display == 0 && d.frame_rate == kRate60 && d.render_scale == 1 && d.scene_samples == 4,
+        "padrões do runtime");
   Check(d.volume == 100 && d.language == 1 && d.anisotropic == 3, "padrões de áudio, idioma e filtro");
 
   TomlDoc dotted;
@@ -96,10 +99,12 @@ void TestDefaultsAndDottedKeys() {
 void TestInvalidValuesFallBack() {
   TomlDoc doc;
   doc.Parse("[gpu]\nresolution_scale_x = 9\nanisotropic_override = 7\n"
+            "[gpu.xenos]\nscene_msaa_samples = 3\n"
             "[kernel]\nuser_language = 2\n[apu]\ngain = 9.0\n");
   const Options o = ReadOptions(doc);
   Check(o.render_scale == 3, "escala limitada a 3");
   Check(o.anisotropic == 3, "filtro fora da lista vira 4x");
+  Check(o.scene_samples == 4, "amostras fora da lista viram o original");
   Check(o.language == 1, "idioma sem áudio no jogo vira inglês");
   Check(o.volume == 200, "volume limitado a 200%");
 }

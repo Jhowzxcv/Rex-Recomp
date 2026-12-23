@@ -345,6 +345,11 @@ void VideoTab(Options& o, double monitor_hz) {
       "Renderiza acima dos 720p originais: imagem mais nítida, mais carga na placa de vídeo.");
   ComboValue("##scale", o.render_scale, kRenderScales);
 
+  Row("Suavização da cena (MSAA)",
+      "Bordas dos objetos. Menos amostras rende mais FPS; com resolução interna 2x ou 3x a "
+      "diferença quase não aparece.");
+  ComboValue("##msaa", o.scene_samples, kSceneSamples);
+
   Row("Antisserrilhado", "Suaviza bordas serrilhadas (pós-processamento).");
   ComboValue("##aa", o.antialias, kAntialias);
 
@@ -564,7 +569,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int show) {
   SystemParametersInfoW(SPI_GETWORKAREA, 0, &work, 0);
   // Cabe a aba Vídeo inteira sem rolagem; nunca maior que a área de trabalho.
   const int width = std::min(static_cast<int>(860 * scale), static_cast<int>(work.right - work.left));
-  const int height = std::min(static_cast<int>(830 * scale), static_cast<int>(work.bottom - work.top));
+  const int height = std::min(static_cast<int>(900 * scale), static_cast<int>(work.bottom - work.top));
   HWND hwnd = CreateWindowExW(0, wc.lpszClassName, L"Rex-Recomp — Configurações",
                               WS_OVERLAPPEDWINDOW, work.left + (work.right - work.left - width) / 2,
                               work.top + (work.bottom - work.top - height) / 2, width, height,

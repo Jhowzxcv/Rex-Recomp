@@ -19,8 +19,8 @@
   ~0,75 GB com a memória do guest e as pilhas de todas as threads, lido por
   `scripts/read_crash_dump.py` — um crash basta para o diagnóstico.
 - **Tela de configurações** `Rex-Recomp.exe` (D-018, T-025): vídeo (modo,
-  janela, resolução interna até 3×, FXAA, filtro, taxa de quadros 30/60/monitor/
-  sem limite, FPS na tela), áudio, controles e idioma; grava o `genrex.toml` e
+  janela, resolução interna até 3×, suavização da cena, FXAA, filtro, taxa de quadros
+  30/60/monitor/sem limite, FPS na tela), áudio, controles e idioma; grava o `genrex.toml` e
   inicia o jogo. FPS no jogo com F5.
 - **Instalação automática** (D-019, T-026): clonar, jogo em `game/` e dois
   cliques em `setup/setup.bat` — atalho na área de trabalho em ~9 min (do zero,
@@ -38,12 +38,18 @@
   selva 46,4 → 61,9 FPS (+33%), o mesmo ganho em 2×, e +23 a +37% nas outras missões
   medidas. Décimo: cópias que nada lê deixam de ser feitas (D-031, T-038): +5 a +9% em 1×,
   +12% em 2×. Medição e testes de fundo: `docs/TESTING.md`.
+- **Suavização da cena como opção** (D-033, T-041): 2 ou 1 amostras por pixel em vez de 4, na
+  tela de configurações. Em 2× rende de +6 a +29% com imagem quase igual; o padrão não muda.
 - **O que resta de desempenho:** a selva (`level_2`) é a cena mais pesada medida: ~15 ms por
   quadro em 1× e ~43 ms em 2× na placa integrada. O grosso agora é desenhar a cena em si;
   sobram as cópias de 4x para 1x antes dos efeitos de tela (~0,9 ms em 1×).
 - **Qualquer missão abre direto em teste** (D-025): resistência, medição e comparação de
   imagem cobrem as 15 missões e bases, não só a queda livre. As 15 rodaram 3 min cada sem
-  crash, em três versões (T-033, T-037, T-040); terminá-las ainda depende de alguém jogar.
+  crash, em quatro versões (T-033, T-037, T-040, T-042); terminá-las ainda depende de alguém
+  jogar.
+- **O meio das missões também abre em teste:** o save guarda o número do checkpoint, e uma
+  cópia dele pode apontar para outro (`scripts/save_checkpoint.py`). São cerca de 70 pontos,
+  incluindo os chefes.
 - **Falta:** a campanha inteira (7 missões + hubs) — jogar com controle é o
   caminho.
 
@@ -136,3 +142,6 @@
   nunca eram lidas. A primeira versão devolvia a profundidade errada se alguém a lesse; a
   comparação de imagem acusou e a regra mudou antes de publicar (T-038 a T-040).
 - Três tentativas sem ganho mensurável registradas para não serem refeitas (D-032).
+- Suavização da cena como opção (D-033), testada nas 15 missões com 1 amostra (T-041, T-042).
+- O save é um XML simples e guarda o checkpoint da missão: a resistência passou a cobrir o
+  meio das missões, não só o começo (`docs/REVERSE_ENGINEERING.md` § Save).

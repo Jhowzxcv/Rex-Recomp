@@ -537,3 +537,34 @@ Só entra aqui o que foi executado, com data, comando e resultado real.
 - 75 capturas revisadas: imagem correta em todas.
 - FPS mediano de jogo nas missões que rodaram sozinhas na placa: 84 a 88 nas três de ação, 102
   a 115 nas cinco bases.
+
+### T-041 Menos amostras por pixel na cena (2026-12-23, Release, janela invisível)
+- **Ganho** da opção do D-033, placa integrada, janela de 20 a 50 s depois da carga. A selva teve
+  2 rodadas intercaladas de cada; as outras, uma só:
+
+  | Trecho | Versão da T-038 | 4 amostras (padrão) | 2 amostras | 1 amostra |
+  |---|---|---|---|---|
+  | Selva (`level_2`), 2× | 22,9 FPS | 23,2 FPS | 25,5 FPS (**+10%**) | 27,3 FPS (**+17%**) |
+  | Floresta (`level_7`), 2× | — | 20,0 FPS | 23,7 FPS (+19%) | 25,8 FPS (+29%) |
+  | Base (`hub_1`), 2× | — | 31,6 FPS | 33,7 FPS (+7%) | 36,1 FPS (+14%) |
+  | Queda livre (`action_1`), 2× | — | 21,7 FPS | 23,0 FPS (+6%) | 23,2 FPS (+7%) |
+  | Selva (`level_2`), 1× | 66,8 FPS | 66,5 FPS | 73,9 FPS (+11%) | 78,8 FPS (+19%) |
+
+- Os ganhos são sobre as 4 amostras da mesma versão. O padrão não ficou mais lento: a diferença
+  para a versão anterior (−0,3 e +0,3 FPS) é menor que a variação entre rodadas.
+- **Imagem**, em capturas da selva e da base: em 2× as três opções são quase iguais a olho nu.
+  Em 1× as bordas ficam serrilhadas e a vegetação ganha um pontilhado. Por isso é opção, e o
+  padrão continua 4.
+- **Lógica:** a tela de configurações grava, lê e corrige o valor
+  (`tests/cpp/test_launcher_config.cpp`); os shaders de cópia de 4 amostras saíram idênticos
+  byte a byte aos de antes.
+
+### T-042 Resistência com 1 amostra por pixel (2026-12-23, Release, janela invisível)
+- Como a T-040, com outros roteiros e `scene_msaa_samples = 1`, a opção mais diferente do
+  padrão: 15 missões e bases, 3 min de jogo em cada, placa integrada, 1×. **15 de 15 até o
+  limite de tempo, nenhum crash, nenhum erro novo no log.**
+- 75 capturas revisadas: imagem correta em todas, com o pontilhado esperado na vegetação.
+- **Consultas de visibilidade:** contariam menos pixels com menos amostras. Contadas em 12
+  missões e bases: nenhuma usa. A opção não muda nenhuma conta do jogo.
+- **Placa dedicada** (RTX, 2×, sincronia vertical ligada, outro jogo aberto): 60 FPS na selva com 1
+  e com 2 amostras, imagem correta nas duas.

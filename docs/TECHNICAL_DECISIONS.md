@@ -547,3 +547,21 @@ não ganharem nada que a medição separe do ruído (selva, 1×, placa integrada
 
 A lição: o que o driver consegue ver sozinho ele já faz. Rendeu tirar o que ele não pode saber:
 regras de aritmética do console, passagens repetidas e cópias inúteis.
+
+## D-033 — Amostras por pixel da cena como opção (2026-12-23)
+
+O jogo desenha a cena com 4 amostras por pixel (MSAA) para suavizar as bordas. Em resolução
+interna 2× isso dá 16 amostras por pixel original, bem mais do que se consegue ver.
+
+- **O que muda:** `scene_msaa_samples` em `[gpu.xenos]`, com 4 (padrão, igual ao console), 2 ou 1.
+  Na tela de configurações, "Suavização da cena (MSAA)".
+- **O padrão não muda:** é uma escolha de qualidade, e o port não piora a imagem sozinho.
+- **Quando usar:** em 2× ou 3× a diferença quase não aparece. Em 1× as bordas ficam
+  serrilhadas e a vegetação ganha um pontilhado, porque o jogo usa as amostras para fazer
+  transparência.
+- **Onde entra:** só nos alvos da imagem inteira que o D-026 cria. Fora dele (os primeiros
+  quadros de uma cena, ou `merge_tiled_draws = false`) continuam 4 amostras. É o que deixa a
+  mudança pequena: esses alvos não dividem memória com nenhum outro, então nada precisa
+  converter de um número de amostras para o outro.
+- **Cópias para a memória:** o shader ganhou versões para 1 e 2 amostras. As de 4 amostras
+  continuam idênticas byte a byte.
