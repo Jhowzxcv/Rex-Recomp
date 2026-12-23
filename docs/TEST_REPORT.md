@@ -568,3 +568,49 @@ Só entra aqui o que foi executado, com data, comando e resultado real.
   missões e bases: nenhuma usa. A opção não muda nenhuma conta do jogo.
 - **Placa dedicada** (RTX, 2×, sincronia vertical ligada, outro jogo aberto): 60 FPS na selva com 1
   e com 2 amostras, imagem correta nas duas.
+
+### T-043 Contas mais leves nos shaders de pixel (2026-12-23, Release, janela invisível)
+- **Ganho** do D-034 contra a versão da T-041, placa integrada, rodadas intercaladas, janela de
+  20 a 50 s depois da carga, uma rodada de cada:
+
+  | Trecho | Antes | Depois | Ganho |
+  |---|---|---|---|
+  | Queda livre (`action_1`), 2× | 22,1 FPS | 26,0 FPS | **+18%** |
+  | Hotel (`level_3`), 1× | 106,3 FPS | 118,9 FPS | **+12%** |
+  | Selva (`level_2`), 2× | 22,1 FPS | 24,2 FPS | +9% |
+  | Base (`hub_1`), 2× | 31,6 FPS | 34,6 FPS | +9% |
+  | Floresta (`level_7`), 2× | 20,0 FPS | 21,4 FPS | +7% |
+  | Selva (`level_2`), 1× | 65,1 FPS | 68,4 FPS | +5% |
+
+- A selva já tinha sido medida com a versão experimental, em 2 rodadas de cada: +12% em 2× e +6%
+  em 1×.
+
+### T-044 Contas mais leves: comparação de imagem (2026-12-23)
+- Build que desenha cada quadro duas vezes, com as contas antigas e com as novas, e compara cada
+  cópia que o jogo faz da imagem, pixel a pixel.
+- **15 missões e bases em 1×**, na primeira faixa da imagem: 31,2 bilhões de pixels de cor, 49 mil
+  diferentes: um deles por 9 níveis em 255, os outros por poucos níveis (1 na maioria das
+  missões). Profundidade: 9,0 bilhões, **0 diferentes**.
+- **3 missões em 2×**, na mesma faixa: 6,0 bilhões de cor, 6 mil diferentes, todos por 1 nível.
+  Profundidade: 2,0 bilhões, 0 diferentes.
+- Nas outras duas faixas aparecem também as diferenças de arredondamento já conhecidas do D-026.
+- **Controles negativos** (selva): errar a raiz em 1% muda 128 milhões de pixels; errar a
+  multiplicação em 1% muda 49 milhões.
+- **Um falso alarme, explicado:** nas missões 5 e 8 um quadro saía bem diferente, só no instante em
+  que a fase começa. Na 8 acontecia também com as mesmas contas dos dois lados: um shader ainda
+  compilava em segundo plano e faltava num dos dois desenhos. Repetidas com
+  `async_shader_compilation = false`, a diferença some nas duas. Os números acima usam essas
+  repetições.
+
+### T-045 Resistência com as contas mais leves (2026-12-23, Release, janela invisível)
+- Como a T-042, com outros roteiros: 15 missões e bases, 3 min de jogo em cada, placa integrada,
+  1×. 15 de 15 até o limite de tempo, **nenhum crash, nenhum erro novo no log.** Outros testes
+  rodavam na mesma placa, então os FPS desta rodada não valem como medida.
+- 75 capturas revisadas. 72 corretas; nas 3 últimas da queda livre (`action_1`) o jogo estava
+  **parado**: cena escura e imóvel depois de uma explosão, sem menu. Virou o P-009. A mudança só
+  mexe em contas dentro dos shaders, cujo resultado o jogo não lê de volta, e por isso não deve ser a
+  causa; isso é dedução, porque o travamento ainda não foi reproduzido nem na versão anterior.
+- **Pontos do meio das missões,** 90 s em cada, sem crash e com imagem correta: `level_3` nos
+  checkpoints 5, 6, 7 e 9, `level_4` nos 1 a 7, `level_5` nos 1 a 8 e `level_7` nos 1 a 7,
+  incluindo três lutas de chefe. O 8 de `level_4` e o de `level_7` fecham o jogo na carga:
+  passam do último ponto da missão (ver `REVERSE_ENGINEERING.md`).

@@ -123,7 +123,11 @@ contém a string `boot_sta...`).
   para missão. Começa em 0 (na queda livre, em 1). Trocar o valor e usar "Continue" abre a
   missão nesse ponto: confirmado na selva, checkpoint 5.
 - **Quantos existem,** pelos nomes nos dados do jogo: 8 na selva, 10 no hotel, 9 em `level_4`,
-  `level_5` e `level_7`, 13 em `level_8`, cerca de 10 no deserto e um em cada base.
+  `level_5` e `level_7`, 13 em `level_8`, cerca de 10 no deserto e um em cada base. A contagem é
+  por nome e pode passar do que existe: em `level_4` e `level_7` o número 8 fecha o jogo na
+  carga, como um número inventado. O erro é a leitura de um ponteiro inválido, sempre dentro de
+  `sub_830F1A40`: às vezes em `sub_83017798`, às vezes em `sub_830DEF10`, conforme o que houver
+  na memória depois da lista. Nas duas missões os válidos são 0 a 7.
 
 ## Procedimentos
 

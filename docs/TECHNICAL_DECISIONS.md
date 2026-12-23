@@ -565,3 +565,24 @@ interna 2× isso dá 16 amostras por pixel original, bem mais do que se consegue
   converter de um número de amostras para o outro.
 - **Cópias para a memória:** o shader ganhou versões para 1 e 2 amostras. As de 4 amostras
   continuam idênticas byte a byte.
+
+## D-034 — Contas mais leves nos shaders de pixel (2026-12-23)
+
+Continuação do D-022, com três contas que tinham ficado na forma do console:
+
+- **Multiplicar pelo resultado anterior** (`muls_prev`) ainda testava cada operando contra zero.
+  Agora é uma multiplicação comum, como as outras desde o D-022 e o D-028.
+- **Inverso da raiz quadrada** era uma raiz seguida de uma divisão, as duas na unidade lenta da
+  placa. Agora é uma operação só. O operando fica limitado ao menor número positivo, em vez de o
+  resultado ser limitado ao maior: zero e negativos continuam dando um valor finito.
+- **O driver pode juntar multiplicação e soma** nos shaders de pixel que não escrevem
+  profundidade. Nos de vértice continua proibido: ali o mesmo cálculo de posição tem que dar o
+  mesmo resultado em shaders diferentes.
+- **Diferença de resultado:** arredondamento, quase sempre de 1 nível em 255, em 49 mil de 31
+  bilhões de pixels (T-044).
+- **Volta ao comportamento anterior:** `exact_pixel_shader_math = true` e
+  `exact_vertex_shader_math = true` em `[gpu.xenos]`.
+
+**Medidas e deixadas de fora:** não repetir o teste de transparência que o shader já fez rendeu
+cerca de 1% em 2×, dentro da variação. Sombrear blocos de 2×2 pixels de uma vez (VRS) rendeu mais
+9% em 2×, mas perde detalhe das texturas: só entraria como opção.

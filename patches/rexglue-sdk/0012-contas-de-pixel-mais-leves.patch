@@ -1,0 +1,104 @@
+diff --git a/src/gpu/xenos/pipeline/shader/dxbc_translator.cpp b/src/gpu/xenos/pipeline/shader/dxbc_translator.cpp
+index 750248e8..ecefeb68 100644
+--- a/src/gpu/xenos/pipeline/shader/dxbc_translator.cpp
++++ b/src/gpu/xenos/pipeline/shader/dxbc_translator.cpp
+@@ -2659,10 +2659,17 @@ void DXBCShaderTranslator::WriteShaderCode() {
+     ao_.OpDclTessDomain(tessellator_domain);
+   }
+ 
+-  // Refactoring is disallowed to keep position invariance, needed for pixel oDepth invariance.
++  // Refactoring is disallowed to keep position invariance, needed for pixel oDepth invariance. A
++  // color needs neither.
+   bool global_flag_force_early_depth_stencil = IsForceEarlyDepthStencilGlobalFlagEnabled();
+-  ao_.OpDclGlobalFlags(
+-      global_flag_force_early_depth_stencil ? dxbc::kGlobalFlagForceEarlyDepthStencil : 0);
++  u32 global_flags = 0;
++  if (global_flag_force_early_depth_stencil) {
++    global_flags |= dxbc::kGlobalFlagForceEarlyDepthStencil;
++  }
++  if (UseFastPixelMath() && !GetCurrentShader().IsDepthWritten()) {
++    global_flags |= dxbc::kGlobalFlagRefactoringAllowed;
++  }
++  ao_.OpDclGlobalFlags(global_flags);
+ 
+   if (cbuffer_index_float_constants_ != kBindingIndexUnallocated) {
+     const Shader::ConstantRegisterMap& constant_register_map =
+diff --git a/src/gpu/xenos/pipeline/shader/dxbc_translator.h b/src/gpu/xenos/pipeline/shader/dxbc_translator.h
+index cf76edfe..890b2df4 100644
+--- a/src/gpu/xenos/pipeline/shader/dxbc_translator.h
++++ b/src/gpu/xenos/pipeline/shader/dxbc_translator.h
+@@ -970,8 +970,9 @@ class DXBCShaderTranslator : public ShaderTranslator {
+   /**
+    * Whether multiplications may follow IEEE 754 instead of testing every operand for zero. The two
+    * only differ for zero times infinity or NaN, so FinishTranscendental keeps the operations that
+-   * produce those finite. Without the refactoring allowed flag, the driver can't fuse them with
+-   * additions, so the same position calculation still gives the same result in every shader.
++   * produce those finite. Vertex shaders don't have the refactoring allowed flag, so the driver
++   * can't fuse them with additions, and the same position calculation still gives the same result
++   * in every shader.
+    */
+   bool UseFastMath() const {
+     return !(IsPixelShader() ? options_.exact_pixel_math : options_.exact_vertex_math);
+@@ -980,6 +981,9 @@ class DXBCShaderTranslator : public ShaderTranslator {
+   bool UseFastPixelMath() const { return IsPixelShader() && UseFastMath(); }
+   /** Applies the guest precision to the scalar result, and bounds it with UseFastMath. */
+   void FinishTranscendental(const dxbc::Dest& dest, const dxbc::Src& value);
++  /** For UseFastPixelMath. The value is the register written by the destination. */
++  void FastReciprocalSquareRoot(const dxbc::Dest& dest, const dxbc::Src& value,
++                                const dxbc::Src& operand);
+   void ProcessScalarAluOperation(const ParsedALUInstruction& instr,
+                                  u8 memexport_em_potentially_written_before,
+                                  bool& predicate_written);
+diff --git a/src/gpu/xenos/pipeline/shader/dxbc_translator_alu.cpp b/src/gpu/xenos/pipeline/shader/dxbc_translator_alu.cpp
+index 99b2d823..3f3a3cbf 100644
+--- a/src/gpu/xenos/pipeline/shader/dxbc_translator_alu.cpp
++++ b/src/gpu/xenos/pipeline/shader/dxbc_translator_alu.cpp
+@@ -578,6 +578,14 @@ void DXBCShaderTranslator::FinishTranscendental(const dxbc::Dest& dest, const dx
+   a_.OpMin(dest, value, dxbc::Src::LF(kBound));
+ }
+ 
++void DXBCShaderTranslator::FastReciprocalSquareRoot(const dxbc::Dest& dest, const dxbc::Src& value,
++                                                    const dxbc::Src& operand) {
++  // Bounding the operand instead of the result makes it finite too, and leaves one operation of the
++  // slow kind instead of two. DXBC max returns the operand that is not NaN.
++  a_.OpMax(dest, operand, dxbc::Src::LF(FLT_MIN));
++  a_.OpRSq(dest, value);
++}
++
+ void DXBCShaderTranslator::ProcessScalarAluOperation(const ParsedALUInstruction& instr,
+                                                      u8 memexport_em_potentially_written_before,
+                                                      bool& predicate_written) {
+@@ -626,6 +634,11 @@ void DXBCShaderTranslator::ProcessScalarAluOperation(const ParsedALUInstruction&
+       }
+       break;
+     case AluScalarOpcode::kMulsPrev:
++      if (UseFastMath()) {
++        a_.OpMul(ps_dest, operand_0_a, ps_src);
++        break;
++      }
++      [[fallthrough]];
+     case AluScalarOpcode::kMulsPrev2: {
+       u32 test_temp = PushSystemTemp();
+       if (instr.scalar_opcode == AluScalarOpcode::kMulsPrev2) {
+@@ -722,6 +735,10 @@ void DXBCShaderTranslator::ProcessScalarAluOperation(const ParsedALUInstruction&
+       break;
+     case AluScalarOpcode::kRcpc:
+     case AluScalarOpcode::kRsqc: {
++      if (instr.scalar_opcode == AluScalarOpcode::kRsqc && UseFastPixelMath()) {
++        FastReciprocalSquareRoot(ps_dest, ps_src, operand_0_a);
++        break;
++      }
+       if (instr.scalar_opcode == AluScalarOpcode::kRsqc) {
+         a_.OpSqRt(ps_dest, operand_0_a);
+         a_.OpDiv(ps_dest, dxbc::Src::LF(1.0f), ps_src);
+@@ -767,6 +784,10 @@ void DXBCShaderTranslator::ProcessScalarAluOperation(const ParsedALUInstruction&
+       FinishTranscendental(ps_dest, ps_src);
+       break;
+     case AluScalarOpcode::kRsq:
++      if (UseFastPixelMath()) {
++        FastReciprocalSquareRoot(ps_dest, ps_src, operand_0_a);
++        break;
++      }
+       a_.OpSqRt(ps_dest, operand_0_a);
+       a_.OpDiv(ps_dest, dxbc::Src::LF(1.0f), ps_src);
+       FinishTranscendental(ps_dest, ps_src);
