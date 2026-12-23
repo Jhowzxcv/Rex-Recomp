@@ -1,3 +1,5 @@
 [submodule "third_party/rexglue-sdk"]
 	path = third_party/rexglue-sdk
 	url = https://github.com/rexglue/rexglue-sdk.git
+	# patches/rexglue-sdk são aplicados no build e deixam o submódulo modificado.
+	ignore = dirty

@@ -1,0 +1,535 @@
+diff --git a/src/gpu/xenos/d3d12/command_processor.cpp b/src/gpu/xenos/d3d12/command_processor.cpp
+index 34a7beec..ca60fb14 100644
+--- a/src/gpu/xenos/d3d12/command_processor.cpp
++++ b/src/gpu/xenos/d3d12/command_processor.cpp
+@@ -14,6 +14,8 @@
+ #include <cstdarg>
+ #include <cstring>
+ #include <sstream>
++#include <set>
++#include <tuple>
+ #include <utility>
+ 
+ #include <rex/bit.h>
+@@ -21,6 +23,7 @@
+ #include <rex/assert.h>
+ #include <rex/platform/perf.h>
+ #include "gpu/xenos/d3d12/command_processor.h"
++#include "gpu/xenos/d3d12/gpu_profiler.h"
+ #include "gpu/xenos/physical_memory.h"
+ #include "gpu/xenos/d3d12/d3d12_xenos_graphics_driver.h"
+ #include "gpu/xenos/d3d12/shader.h"
+@@ -1810,6 +1813,7 @@ void D3D12CommandProcessor::IssueSwap([[maybe_unused]] u32 frontbuffer_ptr, u32
+     REXGPU_ERROR("IssueSwap: BeginSubmission failed");
+     return;
+   }
++  DeferredCommandList::ProfileScope profile_scope(deferred_command_list_, "swap");
+ 
+   D3D12_SHADER_RESOURCE_VIEW_DESC swap_texture_srv_desc;
+   xenos::TextureFormat frontbuffer_format;
+@@ -3641,6 +3645,24 @@ void D3D12CommandProcessor::UpdateSystemConstantValues(
+     dirty |=
+         system_constants_.texture_integer_scale_bits[texture_index] != texture_integer_scale_bits;
+     system_constants_.texture_integer_scale_bits[texture_index] = texture_integer_scale_bits;
++    if (GpuProfiler::GetMode() == GpuProfiler::Mode::kShaders) {
++      static std::set<std::tuple<u64, u32, u32, u32, i32, i32, u32>> seen;
++      const xenos::TextureFetch profile_fetch = regs.GetTextureFetch(texture_index);
++      const auto* profile_ps = GetActivePixelShader();
++      const std::tuple<u64, u32, u32, u32, i32, i32, u32> key{
++          profile_ps ? profile_ps->GetUcodeDataHash() : 0,
++          texture_index,
++          texture_signs,
++          texture_integer_scale_bits,
++          static_cast<i32>(profile_fetch.lod_bias),
++          static_cast<i32>(profile_fetch.exp_adjust),
++          static_cast<u32>(profile_fetch.dimension)};
++      if (seen.insert(key).second) {
++        REXGPU_INFO("texprof: ps {:016X} tf{} sinais={:02X} int={} bias={} exp={} dim={}",
++                    std::get<0>(key), texture_index, std::get<2>(key), std::get<3>(key),
++                    std::get<4>(key), std::get<5>(key), std::get<6>(key));
++      }
++    }
+     textures_resolution_scaled |=
+         static_cast<u32>(texture_cache_->IsActiveTextureResolutionScaled(texture_index))
+         << texture_index;
+diff --git a/src/gpu/xenos/d3d12/command_processor.h b/src/gpu/xenos/d3d12/command_processor.h
+index e0b3f560..30c3a1c4 100644
+--- a/src/gpu/xenos/d3d12/command_processor.h
++++ b/src/gpu/xenos/d3d12/command_processor.h
+@@ -197,6 +197,9 @@ class D3D12CommandProcessor : public CommandProcessor {
+   /**
+    * Returns a pipeline by its handle, waiting for deferred creation, or null when creation failed.
+    */
++  std::string DescribePipeline(void* handle) const {
++    return pipeline_cache_->DescribePipeline(handle);
++  }
+   ID3D12PipelineState* GetD3D12PipelineByHandle(void* handle) const {
+     return pipeline_cache_->GetD3D12PipelineByHandle(handle);
+   }
+diff --git a/src/gpu/xenos/d3d12/deferred_command_list.cpp b/src/gpu/xenos/d3d12/deferred_command_list.cpp
+index 8920f07b..bb432bb0 100644
+--- a/src/gpu/xenos/d3d12/deferred_command_list.cpp
++++ b/src/gpu/xenos/d3d12/deferred_command_list.cpp
+@@ -13,6 +13,7 @@
+ #include <rex/platform/perf.h>
+ #include "gpu/xenos/d3d12/command_processor.h"
+ #include "gpu/xenos/d3d12/deferred_command_list.h"
++#include "gpu/xenos/d3d12/gpu_profiler.h"
+ #include <rex/math.h>
+ 
+ namespace rex::gpu::d3d12 {
+@@ -38,6 +39,11 @@ void DeferredCommandList::Execute(ID3D12GraphicsCommandList* command_list,
+   // Queried at the first per-face stencil reference.
+   Microsoft::WRL::ComPtr<ID3D12GraphicsCommandList8> command_list_8;
+   bool command_list_8_queried = false;
++  const bool profile = GpuProfiler::IsOn();
++  const bool profile_shaders = GpuProfiler::HasShaders();
++  if (profile) {
++    GpuProfiler::Get().Begin(command_list, command_processor_.GetD3D12Provider().GetDirectQueue());
++  }
+   while (stream_remaining != 0) {
+     const CommandHeader& header = *reinterpret_cast<const CommandHeader*>(stream);
+     stream += kCommandHeaderSizeElements;
+@@ -90,6 +96,7 @@ void DeferredCommandList::Execute(ID3D12GraphicsCommandList* command_list,
+       case Command::kD3DDrawIndexedInstanced: {
+         if (current_pipeline_state != nullptr) {
+           auto& args = *reinterpret_cast<const D3DDrawIndexedInstancedArguments*>(stream);
++          if (profile) GpuProfiler::Get().CountDraw();
+           command_list->DrawIndexedInstanced(args.index_count_per_instance, args.instance_count,
+                                              args.start_index_location, args.base_vertex_location,
+                                              args.start_instance_location);
+@@ -98,6 +105,7 @@ void DeferredCommandList::Execute(ID3D12GraphicsCommandList* command_list,
+       case Command::kD3DDrawInstanced: {
+         if (current_pipeline_state != nullptr) {
+           auto& args = *reinterpret_cast<const D3DDrawInstancedArguments*>(stream);
++          if (profile) GpuProfiler::Get().CountDraw();
+           command_list->DrawInstanced(args.vertex_count_per_instance, args.instance_count,
+                                       args.start_vertex_location, args.start_instance_location);
+         }
+@@ -253,6 +261,9 @@ void DeferredCommandList::Execute(ID3D12GraphicsCommandList* command_list,
+       case Command::kSetPipelineStateHandle: {
+         current_pipeline_state =
+             command_processor_.GetD3D12PipelineByHandle(*reinterpret_cast<void* const*>(stream));
++        if (profile_shaders) {
++          GpuProfiler::Get().SetDrawLabel(command_list, command_processor_.DescribePipeline(*reinterpret_cast<void* const*>(stream)), false);
++        }
+         if (current_pipeline_state) {
+           command_list->SetPipelineState(current_pipeline_state);
+         }
+@@ -271,15 +282,18 @@ void DeferredCommandList::Execute(ID3D12GraphicsCommandList* command_list,
+         auto& args = *reinterpret_cast<const DebugMarkerHeader*>(stream);
+         const char* label_name = reinterpret_cast<const char*>(reinterpret_cast<const u8*>(stream) +
+                                                                sizeof(DebugMarkerHeader));
++        if (profile) GpuProfiler::Get().Push(command_list, label_name);
+         command_list->BeginEvent(1, label_name, static_cast<UINT>(args.label_length + 1));
+       } break;
+       case Command::kEndDebugMarker: {
++        if (profile) GpuProfiler::Get().Pop(command_list);
+         command_list->EndEvent();
+       } break;
+       case Command::kInsertDebugMarker: {
+         auto& args = *reinterpret_cast<const DebugMarkerHeader*>(stream);
+         const char* label_name = reinterpret_cast<const char*>(reinterpret_cast<const u8*>(stream) +
+                                                                sizeof(DebugMarkerHeader));
++        if (profile && GpuProfiler::HasTargets()) GpuProfiler::Get().SetDrawLabel(command_list, label_name, true);
+         command_list->SetMarker(1, label_name, static_cast<UINT>(args.label_length + 1));
+       } break;
+       default:
+@@ -289,6 +303,20 @@ void DeferredCommandList::Execute(ID3D12GraphicsCommandList* command_list,
+     stream += header.arguments_size_elements;
+     stream_remaining -= header.arguments_size_elements;
+   }
++  if (profile) GpuProfiler::Get().End(command_list);
++}
++
++DeferredCommandList::ProfileScope::ProfileScope(DeferredCommandList& list, const char* label) {
++  if (GpuProfiler::IsOn()) {
++    list_ = &list;
++    list.BeginDebugMarker(label);
++  }
++}
++
++DeferredCommandList::ProfileScope::~ProfileScope() {
++  if (list_) {
++    list_->EndDebugMarker();
++  }
+ }
+ 
+ void* DeferredCommandList::WriteCommand(Command command, size_t arguments_size_bytes) {
+diff --git a/src/gpu/xenos/d3d12/deferred_command_list.h b/src/gpu/xenos/d3d12/deferred_command_list.h
+index 48f18e83..97a6c659 100644
+--- a/src/gpu/xenos/d3d12/deferred_command_list.h
++++ b/src/gpu/xenos/d3d12/deferred_command_list.h
+@@ -456,6 +456,16 @@ class DeferredCommandList {
+ 
+   void EndDebugMarker() { WriteCommand(Command::kEndDebugMarker, 0); }
+ 
++  /** Bloco rotulado para o GpuProfiler (só com GENREX_GPU_PROFILE). */
++  class ProfileScope {
++   public:
++    ProfileScope(DeferredCommandList& list, const char* label);
++    ~ProfileScope();
++
++   private:
++    DeferredCommandList* list_ = nullptr;
++  };
++
+   void InsertDebugMarker(const char* label_name) {
+     size_t label_len = std::strlen(label_name);
+     u8* args_ptr = reinterpret_cast<u8*>(
+diff --git a/src/gpu/xenos/d3d12/gpu_profiler.h b/src/gpu/xenos/d3d12/gpu_profiler.h
+new file mode 100644
+index 00000000..1b9ff78a
+--- /dev/null
++++ b/src/gpu/xenos/d3d12/gpu_profiler.h
+@@ -0,0 +1,206 @@
++/**
++ * Rex-Recomp — cronômetro de GPU para diagnóstico (patch de desenvolvimento).
++ *
++ * GENREX_GPU_PROFILE=passes  tempo por alvo de imagem e por etapa do runtime
++ * GENREX_GPU_PROFILE=shaders tempo por par de shaders (vertex/pixel)
++ * GENREX_GPU_PROFILE=linha   um quadro em ordem, a cada 10 s (alvo, shaders, resolves, cópias)
++ *
++ * Marca timestamps nas trocas de bloco dentro de DeferredCommandList::Execute e
++ * grava no log, a cada 5 s, a média por quadro. Sem a variável, não faz nada.
++ */
++#pragma once
++
++#include <algorithm>
++#include <chrono>
++#include <format>
++#include <string>
++#include <string_view>
++#include <unordered_map>
++#include <utility>
++#include <vector>
++
++#include <wrl/client.h>
++
++#include <rex/logging/log_category.h>
++#include <rex/types.h>
++
++namespace rex::gpu::d3d12 {
++
++class GpuProfiler {
++ public:
++  enum class Mode { kOff, kPasses, kShaders, kTimeline };
++
++  static Mode GetMode() {
++    static const Mode mode = [] {
++      char v[16] = {};
++      if (!GetEnvironmentVariableA("GENREX_GPU_PROFILE", v, sizeof(v))) return Mode::kOff;
++      if (std::string_view(v) == "linha") return Mode::kTimeline;
++      return std::string_view(v) == "shaders" ? Mode::kShaders : Mode::kPasses;
++    }();
++    return mode;
++  }
++  static bool IsOn() { return GetMode() != Mode::kOff; }
++  static bool HasTargets() { return GetMode() == Mode::kPasses || GetMode() == Mode::kTimeline; }
++  static bool HasShaders() { return GetMode() == Mode::kShaders || GetMode() == Mode::kTimeline; }
++  static GpuProfiler& Get() {
++    static GpuProfiler profiler;
++    return profiler;
++  }
++
++  void Begin(ID3D12GraphicsCommandList* list, ID3D12CommandQueue* queue) {
++    if (!heap_) Create(list, queue);
++    slot_ = (slot_ + 1) % kSlots;
++    Collect(slots_[slot_]);
++    stack_.clear();
++    current_.clear();
++    Mark(list, draw_label_.empty() ? "inicio" : draw_label_);
++  }
++  void End(ID3D12GraphicsCommandList* list) {
++    Slot& slot = slots_[slot_];
++    if (slot.labels.empty()) return;
++    const u32 count = static_cast<u32>(slot.labels.size()) + 1;
++    list->EndQuery(heap_.Get(), D3D12_QUERY_TYPE_TIMESTAMP, slot_ * kPerSlot + count - 1);
++    list->ResolveQueryData(heap_.Get(), D3D12_QUERY_TYPE_TIMESTAMP, slot_ * kPerSlot, count,
++                           buffer_.Get(), u64(slot_) * kPerSlot * sizeof(u64));
++    slot.pending = true;
++  }
++  void Push(ID3D12GraphicsCommandList* list, std::string label) {
++    if (label == "swap") ++frames_;
++    stack_.push_back(std::move(label));
++    Mark(list, stack_.back());
++  }
++  void Pop(ID3D12GraphicsCommandList* list) {
++    if (!stack_.empty()) stack_.pop_back();
++    Mark(list, stack_.empty() ? draw_label_ : stack_.back());
++  }
++  // Rótulo dos desenhos do jogo (alvo de imagem, shaders ou os dois).
++  void SetDrawLabel(ID3D12GraphicsCommandList* list, std::string label, bool is_target) {
++    (is_target ? target_label_ : shader_label_) = std::move(label);
++    draw_label_ = target_label_.empty() ? shader_label_ : target_label_ + " | " + shader_label_;
++    if (stack_.empty()) Mark(list, draw_label_);
++  }
++  void CountDraw() {
++    if (!slots_[slot_].labels.empty()) ++slots_[slot_].draws.back();
++  }
++
++ private:
++  static constexpr u32 kSlots = 256;
++  static constexpr u32 kPerSlot = 4096;
++  struct Slot {
++    std::vector<std::string> labels;
++    std::vector<u32> draws;
++    bool pending = false;
++  };
++  struct Total {
++    double ms = 0;
++    u64 blocks = 0;
++    u64 draws = 0;
++  };
++
++  void Create(ID3D12GraphicsCommandList* list, ID3D12CommandQueue* queue) {
++    Microsoft::WRL::ComPtr<ID3D12Device> device;
++    list->GetDevice(IID_PPV_ARGS(&device));
++    D3D12_QUERY_HEAP_DESC heap_desc{D3D12_QUERY_HEAP_TYPE_TIMESTAMP, kSlots * kPerSlot, 0};
++    device->CreateQueryHeap(&heap_desc, IID_PPV_ARGS(&heap_));
++    D3D12_HEAP_PROPERTIES heap{};
++    heap.Type = D3D12_HEAP_TYPE_READBACK;
++    D3D12_RESOURCE_DESC desc{};
++    desc.Dimension = D3D12_RESOURCE_DIMENSION_BUFFER;
++    desc.Width = u64(kSlots) * kPerSlot * sizeof(u64);
++    desc.Height = desc.DepthOrArraySize = desc.MipLevels = 1;
++    desc.SampleDesc.Count = 1;
++    desc.Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
++    device->CreateCommittedResource(&heap, D3D12_HEAP_FLAG_NONE, &desc,
++                                    D3D12_RESOURCE_STATE_COPY_DEST, nullptr,
++                                    IID_PPV_ARGS(&buffer_));
++    void* mapped = nullptr;
++    buffer_->Map(0, nullptr, &mapped);
++    data_ = static_cast<const u64*>(mapped);
++    u64 frequency = 1;
++    queue->GetTimestampFrequency(&frequency);
++    ms_per_tick_ = 1000.0 / static_cast<double>(frequency);
++    slots_.resize(kSlots);
++    window_start_ = std::chrono::steady_clock::now();
++  }
++  void Mark(ID3D12GraphicsCommandList* list, const std::string& label) {
++    Slot& slot = slots_[slot_];
++    if (label == current_ && !slot.labels.empty()) return;
++    if (slot.labels.size() + 2 >= kPerSlot) return;
++    current_ = label;
++    list->EndQuery(heap_.Get(), D3D12_QUERY_TYPE_TIMESTAMP,
++                   slot_ * kPerSlot + static_cast<u32>(slot.labels.size()));
++    slot.labels.push_back(label);
++    slot.draws.push_back(0);
++  }
++  // O slot volta a ser usado 256 envios depois: a GPU já terminou com ele.
++  void Collect(Slot& slot) {
++    if (slot.pending) {
++      const u64* ticks = data_ + size_t(&slot - slots_.data()) * kPerSlot;
++      if (GetMode() == Mode::kTimeline) {
++        Timeline(slot, ticks);
++      } else for (size_t i = 0; i < slot.labels.size(); ++i) {
++        Total& total = totals_[slot.labels[i]];
++        if (ticks[i + 1] > ticks[i]) total.ms += double(ticks[i + 1] - ticks[i]) * ms_per_tick_;
++        ++total.blocks;
++        total.draws += slot.draws[i];
++      }
++    }
++    slot.labels.clear();
++    slot.draws.clear();
++    slot.pending = false;
++    const auto now = std::chrono::steady_clock::now();
++    if (now - window_start_ < std::chrono::seconds(5) || !frames_) return;
++    std::vector<std::pair<std::string, Total>> sorted(totals_.begin(), totals_.end());
++    std::sort(sorted.begin(), sorted.end(),
++              [](const auto& a, const auto& b) { return a.second.ms > b.second.ms; });
++    double all = 0;
++    for (const auto& entry : sorted) all += entry.second.ms;
++    const double n = static_cast<double>(frames_);
++    REXGPU_INFO("gpuprof: total {:.2f} ms/quadro em {} quadros", all / n, frames_);
++    for (size_t i = 0; i < sorted.size() && i < 24; ++i) {
++      const Total& t = sorted[i].second;
++      REXGPU_INFO("gpuprof: {:7.3f} ms {:5.1f}% blocos={:.1f} draws={:.1f} {}", t.ms / n,
++                  100.0 * t.ms / all, double(t.blocks) / n, double(t.draws) / n, sorted[i].first);
++    }
++    totals_.clear();
++    frames_ = 0;
++    window_start_ = now;
++  }
++
++  void Timeline(const Slot& slot, const u64* ticks) {
++    for (size_t i = 0; i < slot.labels.size(); ++i) {
++      if (slot.labels[i] == "swap") {
++        const auto now = std::chrono::steady_clock::now();
++        if (now - timeline_last_ >= std::chrono::seconds(10)) {
++          timeline_last_ = now;
++          for (const std::string& line : timeline_) REXGPU_INFO("gpulinha: {}", line);
++          REXGPU_INFO("gpulinha: ---- fim do quadro ----");
++        }
++        timeline_.clear();
++        continue;
++      }
++      const double ms = ticks[i + 1] > ticks[i] ? double(ticks[i + 1] - ticks[i]) * ms_per_tick_ : 0;
++      if (slot.draws[i] || ms > 0.02) {
++        timeline_.push_back(std::format("{:7.3f} ms d={:<3} {}", ms, slot.draws[i], slot.labels[i]));
++      }
++    }
++  }
++
++  std::vector<std::string> timeline_;
++  std::chrono::steady_clock::time_point timeline_last_{};
++  std::string target_label_;
++  std::string shader_label_;
++  Microsoft::WRL::ComPtr<ID3D12QueryHeap> heap_;  Microsoft::WRL::ComPtr<ID3D12Resource> buffer_;
++  const u64* data_ = nullptr;
++  double ms_per_tick_ = 0;
++  std::vector<Slot> slots_;
++  u32 slot_ = 0;
++  u64 frames_ = 0;
++  std::vector<std::string> stack_;
++  std::string current_;
++  std::string draw_label_;
++  std::unordered_map<std::string, Total> totals_;
++  std::chrono::steady_clock::time_point window_start_;
++};
++
++}  // namespace rex::gpu::d3d12
+\ No newline at end of file
+diff --git a/src/gpu/xenos/d3d12/pipeline_cache.h b/src/gpu/xenos/d3d12/pipeline_cache.h
+index b1db5816..f25f8cff 100644
+--- a/src/gpu/xenos/d3d12/pipeline_cache.h
++++ b/src/gpu/xenos/d3d12/pipeline_cache.h
+@@ -15,6 +15,7 @@
+ #include <condition_variable>
+ #include <deque>
+ #include <filesystem>
++#include <format>
+ #include <fstream>
+ #include <functional>
+ #include <memory>
+@@ -109,6 +110,14 @@ class PipelineCache {
+     return reinterpret_cast<const Pipeline*>(handle)->state.load(std::memory_order_acquire);
+   }
+ 
++  /** Rótulo do GpuProfiler: hashes dos shaders do par. */
++  std::string DescribePipeline(void* handle) const {
++    const PipelineDescription& d = reinterpret_cast<const Pipeline*>(handle)->description.description;
++    return std::format("vs {:016X} ps {:016X} ds{}{} rt{:X} msaa{}", u64(d.vertex_shader_hash),
++                       u64(d.pixel_shader_hash), u32(d.depth_func), d.depth_write ? "w" : "",
++                       u32(d.render_targets[0].write_mask), u32(d.host_msaa_samples));
++  }
++
+  private:
+   REX_PACKED_STRUCT(ShaderStoredHeader, {
+     u64 ucode_data_hash;
+diff --git a/src/gpu/xenos/d3d12/render_target_cache.cpp b/src/gpu/xenos/d3d12/render_target_cache.cpp
+index 6b528dac..75d88cbb 100644
+--- a/src/gpu/xenos/d3d12/render_target_cache.cpp
++++ b/src/gpu/xenos/d3d12/render_target_cache.cpp
+@@ -25,6 +25,8 @@
+ #include "gpu/xenos/d3d12/command_processor.h"
+ #include "gpu/xenos/d3d12/deferred_command_list.h"
+ #include "gpu/xenos/d3d12/render_target_cache.h"
++#include "gpu/xenos/d3d12/gpu_profiler.h"
++#include <format>
+ #include "gpu/xenos/d3d12/texture_cache.h"
+ #include "gpu/xenos/format/dxbc.h"
+ #include "gpu/xenos/pipeline/shader/dxbc_translator.h"
+@@ -1087,6 +1089,25 @@ bool D3D12RenderTargetCache::Resolve(IPhysicalMemory& memory, D3D12SharedMemory&
+   }
+ 
+   DeferredCommandList& command_list = command_processor_.GetDeferredCommandList();
++  DeferredCommandList::ProfileScope profile_scope(
++      command_list,
++      GpuProfiler::IsOn()
++          ? std::format("resolve {} src fmt{} {}x sel{} -> fmt{} {}x{} exp{} base{:08X}{}{}",
++                        resolve_info.IsCopyingDepth() ? "D" : "C",
++                        static_cast<u32>(resolve_info.IsCopyingDepth()
++                                             ? resolve_info.depth_edram_info.format
++                                             : resolve_info.color_edram_info.format),
++                        1u << static_cast<u32>(resolve_info.color_edram_info.msaa_samples),
++                        static_cast<u32>(resolve_info.copy_dest_coordinate_info.copy_sample_select),
++                        static_cast<u32>(resolve_info.copy_dest_info.copy_dest_format),
++                        resolve_info.coordinate_info.width_div_8 * 8,
++                        resolve_info.height_div_8 * 8,
++                        static_cast<i32>(resolve_info.copy_dest_info.copy_dest_exp_bias),
++                        static_cast<u32>(resolve_info.copy_dest_base),
++                        resolve_info.IsClearingDepth() ? " limpaD" : "",
++                        resolve_info.IsClearingColor() ? " limpaC" : "")
++                .c_str()
++          : "");
+ 
+   bool copied = false;
+   if (resolve_info.copy_dest_extent_length) {
+@@ -3313,6 +3334,7 @@ void D3D12RenderTargetCache::PerformTransfersAndResolveClears(
+   ID3D12Device* device = provider.GetDevice();
+   u64 current_submission = command_processor_.GetCurrentSubmission();
+   DeferredCommandList& command_list = command_processor_.GetDeferredCommandList();
++  DeferredCommandList::ProfileScope profile_scope(command_list, "transferencia");
+ 
+   bool resolve_clear_needed = render_target_resolve_clear_values && resolve_clear_rectangle;
+   D3D12_RECT clear_rect;
+@@ -3985,6 +4007,22 @@ void D3D12RenderTargetCache::PerformTransfersAndResolveClears(
+           transfer_root_parameters_set |= kTransferUsedRootParameterColorSRVBit;
+         }
+ 
++        DeferredCommandList::ProfileScope transfer_profile_scope(
++            command_list,
++            GpuProfiler::IsOn()
++                ? std::format("transf {}{}:{}x@{} -> {}{}:{}x@{} modo{} hd{}",
++                              source_d3d12_rt.GetKey().is_depth ? "D" : "C",
++                              static_cast<u32>(source_d3d12_rt.GetKey().resource_format),
++                              1u << static_cast<u32>(source_d3d12_rt.GetKey().msaa_samples),
++                              static_cast<u32>(source_d3d12_rt.GetKey().base_tiles),
++                              dest_rt_key.is_depth ? "D" : "C",
++                              static_cast<u32>(dest_rt_key.resource_format),
++                              1u << static_cast<u32>(dest_rt_key.msaa_samples),
++                              static_cast<u32>(dest_rt_key.base_tiles),
++                              static_cast<u32>(transfer_shader_key.mode),
++                              host_depth_source_d3d12_rt != nullptr)
++                      .c_str()
++                : "");
+         command_processor_.SubmitBarriers();
+         for (u32 j = 0; j <= static_cast<u32>(is_stencil_bit) * 7; ++j) {
+           if (is_stencil_bit) {
+@@ -4184,6 +4222,18 @@ void D3D12RenderTargetCache::SetCommandListRenderTargets(
+       auto& d3d12_rt = *static_cast<const D3D12RenderTarget*>(render_target);
+       rtv_handles[rtv_count++] = d3d12_rt.GetDescriptorDraw().GetHandle();
+     }
++    if (GpuProfiler::HasTargets()) {
++      std::string label = "alvo";
++      for (u32 i = 0; i < 5; ++i) {
++        if (!depth_and_color_render_targets[i]) continue;
++        const D3D12_RESOURCE_DESC desc =
++            static_cast<D3D12RenderTarget*>(depth_and_color_render_targets[i])->GetResource()->GetDesc();
++        label += std::format(" {}{}x{} fmt{} {}x base{}", i ? "C" : "D", desc.Width, desc.Height,
++                             static_cast<u32>(desc.Format), desc.SampleDesc.Count,
++                             static_cast<u32>(depth_and_color_render_targets[i]->GetKey().base_tiles));
++      }
++      command_processor_.GetDeferredCommandList().InsertDebugMarker(label.c_str());
++    }
+     command_processor_.GetDeferredCommandList().D3DOMSetRenderTargets(
+         rtv_count, rtv_handles, FALSE, depth_and_color_render_targets[0] ? &dsv_handle : nullptr);
+     are_current_command_list_render_targets_valid_ = true;
+diff --git a/src/gpu/xenos/d3d12/texture_cache.cpp b/src/gpu/xenos/d3d12/texture_cache.cpp
+index c0da0ccb..25f54d76 100644
+--- a/src/gpu/xenos/d3d12/texture_cache.cpp
++++ b/src/gpu/xenos/d3d12/texture_cache.cpp
+@@ -22,6 +22,8 @@
+ #include "gpu/xenos/d3d12/command_processor.h"
+ #include "gpu/xenos/d3d12/shared_memory.h"
+ #include "gpu/xenos/d3d12/texture_cache.h"
++#include "gpu/xenos/d3d12/gpu_profiler.h"
++#include <format>
+ #include <rex/xenos/texture.h>
+ #include <rex/xenos/fetch.h>
+ #include <rex/xenos/format.h>
+@@ -1476,6 +1478,13 @@ bool D3D12TextureCache::LoadHostTextureDataFromResidentMemory(Texture& texture,
+   TextureKey texture_key = d3d12_texture.GetKey();
+ 
+   DeferredCommandList& command_list = command_processor_.GetDeferredCommandList();
++  DeferredCommandList::ProfileScope profile_scope(
++      command_list, GpuProfiler::IsOn()
++                        ? std::format("textura {}x{} fmt{} base{:08X}", texture_key.GetWidth(),
++                                      texture_key.GetHeight(), static_cast<u32>(texture_key.format),
++                                      static_cast<u32>(texture_key.base_page) << 12)
++                              .c_str()
++                        : "");
+   ID3D12Device* device = command_processor_.GetD3D12Provider().GetDevice();
+ 
+   LoadShaderIndex load_shader = GetLoadShaderIndex(texture_key);

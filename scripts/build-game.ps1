@@ -6,7 +6,7 @@
 
 .DESCRIPTION
   O build roda o codegen sozinho (genrex_codegen) e, com REXSDK_DIR (D-002),
-  compila o SDK do submódulo junto. Logs em logs/build/game-*.log. Se o build
+  compila o SDK do submódulo junto, já com as correções de patches/rexglue-sdk. Logs em logs/build/game-*.log. Se o build
   parar no codegen, o relatório de análise é resumido por codegen_errors.py.
 
 .PARAMETER Config  Debug (padrão), Release ou RelWithDebInfo. Aceita lista.
@@ -26,6 +26,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot\lib\common.ps1"
+. "$PSScriptRoot\lib\sdk-patches.ps1"
 $Config = @($Config -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ })
 $Root = Get-GenRexRoot
 Set-Location $Root
@@ -33,6 +34,7 @@ if (-not (Test-Path (Join-Path $Root 'CMakePresets.json'))) { throw 'CMakePreset
 $LogDir = Get-GenRexLogDir 'build'
 $stamp = Get-GenRexStamp
 
+Sync-GenRexSdkPatches
 $envInfo = Enter-GenRexDevShell -Jobs $Jobs
 $envInfo | Format-List | Out-String | Write-Host
 

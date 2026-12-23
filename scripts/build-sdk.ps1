@@ -8,6 +8,7 @@
 .DESCRIPTION
   - Abre o ambiente x64 do VS 2026 (Launch-VsDevShell.ps1 -Arch amd64).
   - Põe na frente do PATH o Clang do VS (>= 22) e o CMake/Ninja fixados em tools/.
+  - Aplica as correções de patches/rexglue-sdk (lib/sdk-patches.ps1).
   - Compila uma configuração por vez (padrão: Release, Debug, RelWithDebInfo),
     com log por configuração em logs/build/.
   Instala em third_party/rexglue-sdk/out/install/win-amd64.
@@ -25,12 +26,14 @@ param(
 
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot\lib\common.ps1"
+. "$PSScriptRoot\lib\sdk-patches.ps1"
 # Via "pwsh -File", "-Config Debug,Release" chega como um texto só.
 $Config = @($Config -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ })
 $Root  = Get-GenRexRoot
 $Sdk   = Join-Path $Root 'third_party\rexglue-sdk'
 $LogDir = Get-GenRexLogDir 'build'
 
+Sync-GenRexSdkPatches -Sdk $Sdk
 Enter-GenRexDevShell -Jobs $Jobs | Format-List | Out-String | Write-Host
 
 Set-Location $Sdk
