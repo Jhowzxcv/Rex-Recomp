@@ -609,3 +609,24 @@ maioria dos monitores e um meio-termo de custo entre 1× e 2×.
   `[gpu.xenos]`.
 - **Alternativa descartada:** aceitar 1,5 como escala de verdade em todo o SDK. Mexeria no endereço
   de cada pixel na memória, em cerca de 90 lugares, com fração no meio de um pixel do console.
+
+## D-036 — Respostas dos menus em Flash entregues pela thread do jogo (2026-12-23)
+
+Defeito do próprio jogo, o mesmo nos dois sintomas (P-006 e P-009). O menu em Flash roda na thread
+de desenho 2D e responde ao jogo por duas listas, uma de nomes e outra de argumentos, sem trava.
+A thread do jogo olha o primeiro item a cada quadro e, no fim, retira o primeiro **tenha lido ou
+não**. Uma resposta que chega nesse intervalo é apagada sem ser lida: o menu já se fechou, o jogo
+segue esperando, e a pausa nunca termina. O intervalo dura microssegundos, por isso era raro. Se o
+console escapava disso pelo ritmo das threads, não dá para saber daqui.
+
+- **O que muda:** a resposta espera inteira, nome e argumento juntos, numa fila com trava
+  (`src/genrex_menu_replies.h`). A thread do jogo a entrega logo antes de ler, pela função original
+  do jogo. As listas passam a ser usadas por uma thread só.
+- **Onde entra:** nos quatro ouvintes com listas (REVERSE_ENGINEERING § "Pausa e menus em Flash"),
+  que cobrem pausa, opções, evolução, avisos, "Press START", menu principal e troca de poder.
+- **Leitor dentro de leitor:** alguns menus chamam o leitor da classe-mãe no meio da leitura. Só o
+  de fora recebe respostas; senão a mãe descartaria uma que o menu ainda não viu.
+- **Menu novo no endereço de um antigo:** o construtor esvazia a fila daquele endereço.
+- **Alternativas descartadas:** só pular a leitura quando a lista está vazia resolveria a perda, mas
+  não a leitura do nome sem o argumento nem a lista realocada durante a leitura. Uma trava em volta
+  das funções originais ficaria presa durante chamadas do jogo, com risco de travar as duas threads.

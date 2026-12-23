@@ -671,10 +671,39 @@ Só entra aqui o que foi executado, com data, comando e resultado real.
 - **P-009 identificado como a pausa.** O teste reproduziu o travamento mais duas vezes, com dump. Nos
   dois dumps os relógios da cena pararam no START e o da interface seguiu; o menu recebe as teclas
   e não responde. O primeiro caso (T-045) não tem dump, mas a imagem é a mesma. Nos três o A veio
-  1,3 s depois do START, no instante em que o painel termina de abrir (~1,33 s).
+  1,3 s depois do START. **Correção (T-049): isso não é pista,** porque o roteiro de teste aperta o A
+  sempre nesse instante. A causa está na D-036.
 - **Tentativas de reproduzir de propósito:** 80 pausas com o A em momentos variados, 275 com o A de
   1,28 a 1,40 s e 344 no meio de luta. **699 pausas, nenhuma presa.** A condição estava nos
   três casos vistos, mas sozinha não basta.
 - **Hipóteses testadas e descartadas:** o argumento de `setSelection` (as pausas boas mandam o mesmo)
   e um campo não inicializado do filme em Flash (com lixo forçado, 43 de 43 pausas normais). Nada foi
   "corrigido" no escuro: sem causa provada, o código não mudou.
+
+### T-049 A pausa e o menu que travavam: causa provada e corrigida (2026-12-23, Release, janela invisível)
+- **Método:** um executável de teste alarga de propósito o intervalo suspeito (de microssegundos para
+  3 a 8 ms) e liga ou desliga a correção (D-036) por uma variável. Mesmo programa, mesmos comandos,
+  queda livre na placa integrada:
+
+  | Situação | Sem a correção | Com a correção |
+  |---|---|---|
+  | Pausa, 3 ms entre ler e retirar | **presa na 1ª pausa**, 8 respostas perdidas | 24 de 24 pausas saem, 0 perdidas |
+  | "Press START", 8 ms entre ler e retirar | 1 de 2 aberturas sem menu, 1 resposta perdida | 2 de 2 aberturas normais, 0 perdidas |
+  | Menu principal, 8 ms entre nome e argumento | 2 de 2 normais | 2 de 2 normais |
+
+- **É o mesmo defeito visto antes:** a pausa presa mostra a cena escura sem painel, como no P-009, e o
+  título fica sem opções, com imagem igual à do P-006. No log, a resposta some no instante da limpeza.
+- **Versão final, sem intervalo alargado:** 93 pausas em luta sem nenhuma presa; 15 missões e bases, 2
+  min em cada, **15 de 15 sem crash**, 30 capturas revisadas, nenhum aviso novo.
+- **Menus conferidos por imagem:** pausa com as 4 opções, reiniciar, sair para o título e entrar de
+  novo, opções (jogo, som, esquema de controles), evolução, avisos de confirmação e troca de poder.
+  Sem teste: a página de resultado e os desafios, que usam o mesmo caminho da pausa.
+- **FPS iguais:** 104,7 antes e 104,5 depois (queda livre, 1×, duas rodadas de cada).
+- **Testes automáticos:** `tests/cpp/test_menu_replies.cpp`, com 200 mil respostas entre duas threads
+  sem perder nenhuma. Os outros testes C++ e os 32 em Python passam.
+- **O que isto não prova:** o defeito era raro (3 em mais de mil pausas, 2 em 569 aberturas), então 93
+  pausas sem falha, sozinhas, não bastariam. A prova é a comparação da tabela.
+- **Achado no caminho (P-010):** ao voltar de uma missão para o título, o vídeo de fundo pisca em rosa e
+  verde. Medido pela parte da tela em magenta: 0,3 ou menos (por 10 mil pixels) com o SDK original na
+  placa integrada, 72 com ele na RTX a 60 FPS, 70 a 81 com as versões otimizadas na integrada.
+  Desligar o resolve direto ou o pulo de cópias não muda nada.

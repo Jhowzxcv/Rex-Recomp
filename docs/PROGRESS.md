@@ -55,8 +55,10 @@
 - **O meio das missões também abre em teste:** o save guarda o número do checkpoint, e uma
   cópia dele pode apontar para outro (`scripts/save_checkpoint.py`). Todos os de `level_1` a
   `level_8` já rodaram sem crash, chefes incluídos (T-045, T-048). Falta `action_2`.
-- **Defeitos raros em aberto,** os dois em menus em Flash: o menu do título que não aparece
-  (P-006) e a pausa que não abre (P-009). Contorno: fechar e abrir; o checkpoint fica salvo.
+- **Pausa que travava e menu do título que não aparecia: corrigidos** (D-036, T-049). Era uma falha do
+  próprio jogo: a resposta do menu se perdia entre duas threads.
+- **Defeito visual em aberto:** ao voltar de uma missão para o título, o vídeo de fundo pisca em rosa e
+  verde (P-010). O SDK original também tem.
 - **Falta:** a campanha inteira (7 missões + hubs) — jogar com controle é o
   caminho.
 
@@ -166,3 +168,8 @@
 - Os checkpoints que faltavam em `level_1`, `level_3` e `level_8` passaram, e o P-009 foi
   reproduzido com dump: é a pausa que não abre, não a tela de morte. 699 pausas automáticas depois
   não o repetiram, então segue em aberto, sem correção no escuro (T-048).
+- Causa do P-009 e do P-006 encontrada e corrigida (D-036, T-049): a resposta do menu em Flash chegava
+  por uma thread e era apagada por outra antes de ser lida. Alargar esse intervalo de propósito trava
+  o jogo na primeira pausa; com a correção, 24 de 24 saem. A "pista" do A a 1,3 s era do roteiro de
+  teste, não do defeito.
+- Ao conferir os menus apareceu o P-010 (cores do vídeo do título), que o SDK original também tem.

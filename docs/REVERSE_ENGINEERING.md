@@ -138,8 +138,21 @@ contém a string `boot_sta...`).
   `sub_82F1F2C8`, retomar é `sub_82F1F260`. Na pausa param o do jogo e o das sequências de
   botões; o da interface continua.
 - **Comandos para o Flash:** `sub_823A2B88` põe na fila; `sub_82F40060` manda as teclas ao filme com
-  o foco, registrado por `sub_82F40188` e retirado por `sub_82F400F0`. A resposta do filme ao jogo
-  passa por `sub_823A0278` (nome do evento e argumentos).
+  o foco, registrado por `sub_82F40188` e retirado por `sub_82F400F0`.
+- **Respostas do Flash:** saem na thread de desenho 2D, por `sub_823A0278`, que chama o ouvinte do
+  filme com um nome e um argumento. Quatro ouvintes guardam os dois em listas separadas (nomes em
+  `+4`, argumentos em `+14`), sem trava, e a thread do jogo olha o primeiro item a cada quadro:
+
+  | Ouvinte | Guarda | Lê | Retira o primeiro | Posição no dono |
+  |---|---|---|---|---|
+  | `FlashCallback` (pausa, opções, evolução, avisos) | `sub_830AF5A0` | método `+4C` de cada menu | `sub_83041130` | `+1C` |
+  | `StartMenuFlashCallback` ("Press START") | `sub_8303A798` | `sub_83020E50` | `sub_83018AA8` | `+2C` |
+  | `MainMenuFlashCallback` (menu principal) | `sub_830AA828` | `sub_830AABE0` | `sub_8303C7F0` | `+58` |
+  | `BuildSelectionFlashCallback` (troca de poder) | `sub_830AE530` | `sub_830BEBE8` | `sub_83041088` | `+80` |
+
+  Os dois primeiros retiram um item no fim da leitura mesmo quando não leram nada: a causa do P-006
+  e do P-009 (D-036). `CheckpointFlashCallback` e `WorldMapFlashCallback` guardam só um valor, sem
+  listas.
 - **Linha do tempo de uma pausa normal:** START; 0,2 s, `loadComplete`; 0,3 s, som de abrir; A
   antes de ~1,33 s é ignorado, depois disso é aceito (som de confirmar e de fechar); 0,55 s mais
   tarde o filme responde `select:0`; ~0,1 s depois o jogo volta.
