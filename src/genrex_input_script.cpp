@@ -29,6 +29,7 @@
 #include <rex/settings_registry.h>
 
 #include "genrex_crash_dump.h"
+#include "genrex_events.h"
 #include "genrex_input_script_parse.h"
 #include "genrex_memtool.h"
 
@@ -52,6 +53,8 @@ std::string EnvVar(const char* name) {
 #endif
 }
 constexpr rex::hid::PadDeviceID kScriptPad{0x47524558ull};  // "GREX"
+// Abertura do roteiro sem a missão carregar por este tempo (s) = menu travado.
+constexpr double kOpeningLimit = 120.0;
 
 class ScriptInputDriver final : public rex::hid::IInputDriver {
  public:
@@ -76,6 +79,10 @@ class ScriptInputDriver final : public rex::hid::IInputDriver {
         return rex::Err(rex::ErrorCategory::kConfig, std::format("roteiro {}: {}", path, parsed.error));
       }
       events_ = std::move(parsed.events);
+      if (parsed.opening) {
+        opening_.assign(events_.begin(), events_.begin() + static_cast<std::ptrdiff_t>(parsed.opening));
+        events_.erase(events_.begin(), events_.begin() + static_cast<std::ptrdiff_t>(parsed.opening));
+      }
       REXHID_INFO("script: {} eventos de {}", events_.size(), path);
     }
     if (!live.empty()) {
@@ -110,8 +117,16 @@ class ScriptInputDriver final : public rex::hid::IInputDriver {
       return std::unexpected(rex::Error(rex::ErrorCategory::kNotFound, "pad desconhecido"));
     }
     memtool::ApplyFreezes();
-    const double t = std::chrono::duration<double>(Clock::now() - start_).count();
     std::lock_guard lock(mutex_);
+    if (!opening_.empty() && MissionLoadRequested()) {
+      // Daqui em diante os tempos contam da carga da missão.
+      opening_.clear();
+      start_ = Clock::now();
+      last_rate_log_ = 0.0;
+      last_live_poll_ = -1.0;
+      REXHID_INFO("script: missão carregando, começa a segunda parte do roteiro");
+    }
+    const double t = std::chrono::duration<double>(Clock::now() - start_).count();
     // Ritmo do jogo: ele lê o controle uma vez por quadro, então leituras/s ≈ quadros/s.
     ++reads_;
     if (t - last_rate_log_ >= 10.0) {
@@ -122,6 +137,15 @@ class ScriptInputDriver final : public rex::hid::IInputDriver {
     if (!live_path_.empty() && t - last_live_poll_ >= 0.05) {
       last_live_poll_ = t;
       PollLive(t);
+    }
+    if (!opening_.empty()) {
+      if (t >= kOpeningLimit && !opening_stuck_) {
+        // P-006: "Continue" às vezes não responde. O dump mostra o que cada thread espera.
+        opening_stuck_ = true;
+        REXHID_WARN("script: a missão não carregou em {:.0f} s; gravando um dump das threads", t);
+        genrex::RequestCrashTest();
+      }
+      return script::StateAt(opening_, script::OpeningTime(opening_, t));
     }
     for (size_t i = 0; i < events_.size(); ++i) {
       if (!logged_[i] && t >= events_[i].start) {
@@ -246,6 +270,8 @@ class ScriptInputDriver final : public rex::hid::IInputDriver {
   double last_rate_log_ = 0.0;
   rex::u64 reads_ = 0;
   std::vector<script::Event> events_;
+  std::vector<script::Event> opening_;
+  bool opening_stuck_ = false;
   std::vector<bool> logged_;
   Clock::time_point start_{};
 };

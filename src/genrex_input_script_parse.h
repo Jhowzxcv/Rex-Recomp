@@ -8,8 +8,12 @@
 // O início é absoluto (segundos desde que o driver iniciou) ou relativo ao início do
 // evento anterior com "+", ex.: "+1.5 0.2 press A". Eventos ativos ao mesmo tempo
 // se combinam (botões somam; eixo e gatilho ficam com o último evento ativo).
+//
+// Uma linha só com "mission" divide o roteiro: o que vem antes é a abertura (menus), repetida
+// até o jogo mandar carregar uma missão; o que vem depois conta o tempo a partir da carga.
 #pragma once
 
+#include <algorithm>
 #include <cctype>
 #include <cmath>
 #include <charconv>
@@ -37,6 +41,7 @@ struct Event {
 struct ParseResult {
   std::vector<Event> events;
   std::string error;  // vazio = ok
+  size_t opening = 0;  // eventos antes de "mission" (0 = roteiro sem divisão)
 };
 
 inline std::uint16_t ButtonBit(std::string_view name) {
@@ -85,6 +90,12 @@ inline ParseResult Parse(std::string_view text) {
     std::vector<std::string> w;
     for (std::string t; words >> t;) w.push_back(t);
     if (w.empty()) continue;
+    if (w.size() == 1 && w[0] == "mission") {
+      if (result.opening || result.events.empty()) return fail("mission: uma vez, depois da abertura");
+      result.opening = result.events.size();
+      previous_start = 0.0;
+      continue;
+    }
     if (w.size() < 3) return fail("esperado: <início> <duração> <ação> ...");
     Event ev;
     ev.line = line_no;
@@ -131,6 +142,18 @@ inline ParseResult Parse(std::string_view text) {
     result.events.push_back(std::move(ev));
   }
   return result;
+}
+
+/** Instante t dentro da abertura, que recomeça kOpeningPause s depois do fim do último evento. */
+inline double OpeningTime(const std::vector<Event>& opening, double t) {
+  constexpr double kOpeningPause = 4.0;
+  if (opening.empty()) return t;
+  double first = opening.front().start, end = 0.0;
+  for (const auto& ev : opening) {
+    first = std::min(first, ev.start);
+    end = std::max(end, ev.start + ev.duration);
+  }
+  return t < first ? t : first + std::fmod(t - first, end + kOpeningPause - first);
 }
 
 /** Estado do controle virtual no instante t (segundos). Intervalo ativo: [início, início+duração). */

@@ -60,7 +60,12 @@ $GameRoot = (Resolve-Path -LiteralPath $GameRoot).Path
 
 $stamp = Get-GenRexStamp
 $runDir = Join-Path (Get-GenRexLogDir 'run') "$stamp-$Config"
-New-Item -ItemType Directory -Force -Path $runDir | Out-Null
+# Duas execuções no mesmo segundo não podem dividir a pasta: sem -Force, criar falha se ela existe.
+while (-not (New-Item -ItemType Directory -Path $runDir -ErrorAction SilentlyContinue)) {
+    if (-not (Test-Path -LiteralPath $runDir)) { throw "não foi possível criar $runDir" }
+    Start-Sleep -Milliseconds 1100
+    $runDir = Join-Path (Get-GenRexLogDir 'run') "$(Get-Date -Format 'yyyyMMdd-HHmmss')-$Config"
+}
 # Caminho absoluto: o jogo roda com WorkingDirectory = raiz do repo, e um -Saves
 # relativo apontaria para outro lugar que a pasta criada aqui.
 $user = if ($Saves) { [IO.Path]::GetFullPath($Saves, (Get-Location).Path) } else { Join-Path $Root 'saves\user' }

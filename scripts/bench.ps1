@@ -13,7 +13,8 @@
                      [ordered]@{ base = @(); 'sem vsync' = @('--gpu.vsync=false') }.
 .PARAMETER Repeat    Rodadas de cada variação (padrão 2).
 .PARAMETER Adapter   Placa do Direct3D 12 (gpu.d3d12.adapter).
-.PARAMETER From / To Janela medida, em segundos desde o início (padrão 65 a 95: queda livre).
+.PARAMETER From / To Janela medida, em segundos desde a carga da missão (padrão 20 a 50).
+.PARAMETER Mission   Missão medida (GENREX_MISSION, docs/TESTING.md; padrão: a do save).
 .PARAMETER Saves     Modelo do save (padrão saves/test-apc): cada rodada usa uma cópia.
 .PARAMETER Exe       Tabela nome -> executável, para comparar builds (padrão: Release atual).
 #>
@@ -22,9 +23,10 @@ param(
     [Parameter(Mandatory)] [Collections.IDictionary] $Variants,
     [int] $Repeat = 2,
     [int] $Adapter = -1,
-    [int] $From = 65,
-    [int] $To = 95,
-    [string] $InputScript = 'tests\input\perf_skydive.txt',
+    [int] $From = 20,
+    [int] $To = 50,
+    [string] $Mission,
+    [string] $InputScript = 'tests\input\perf_mission.txt',
     [string] $Saves = 'saves\test-apc',
     [uint64] $Affinity = 0,
     [Collections.IDictionary] $Exe = @{},
@@ -45,17 +47,23 @@ for ($r = 1; $r -le $Repeat; $r++) {
         # Mesmo save em toda rodada: o jogo grava progresso e mudaria o ponto de partida.
         if (Test-Path $work) { Remove-Item $work -Recurse -Force }
         Copy-Item $template $work -Recurse
-        $before = Get-Date
         $extra = @('--genrex.log_fps=1', '--gpu.xenos.store_shaders=true') + @($Variants[$name])
-        $runArgs = @{ Config = 'Release'; Hidden = $true; Adapter = $Adapter; Affinity = $Affinity; Seconds = $To + 2
+        $runArgs = @{ Config = 'Release'; Hidden = $true; Adapter = $Adapter; Affinity = $Affinity; Seconds = 75 + $To
                       InputScript = $script; Saves = $work; Extra = $extra; CaptureAt = $CaptureAt }
         if ($Exe.Contains($name)) { $runArgs.Exe = $Exe[$name] }
-        & "$PSScriptRoot\run-game.ps1" @runArgs *> (Join-Path $outDir 'ultima-rodada.txt')
-        $dir = Get-ChildItem (Join-Path $Root 'logs\run') -Directory | Where-Object CreationTime -ge $before.AddSeconds(-1) |
-            Sort-Object CreationTime -Descending | Select-Object -First 1
+        $env:GENREX_MISSION = $Mission
+        try { $output = & "$PSScriptRoot\run-game.ps1" @runArgs *>&1 | ForEach-Object { "$_" } } finally { $env:GENREX_MISSION = $null }
+        $dir = Get-Item -LiteralPath ($output | Select-String '^run : (.+)$').Matches[0].Groups[1].Value
         $log = Join-Path $dir.FullName 'genrex_001.log'
         $lines = @(Get-Content -LiteralPath $log)
-        $t0 = [datetime]::ParseExact($lines[0].Substring(0, 23), 'yyyy-MM-dd HH:mm:ss.fff', $inv)
+        # Sem carga não há o que medir: a janela cairia no menu, que é muito mais leve.
+        $load = @($lines -match 'Rex-Recomp: carregando a missão')
+        if (-not $load) { throw "a missão não carregou em $($dir.Name)" }
+        $t0 = [datetime]::ParseExact($load[0].Substring(0, 23), 'yyyy-MM-dd HH:mm:ss.fff', $inv)
+        $last = [datetime]::ParseExact($lines[-1].Substring(0, 23), 'yyyy-MM-dd HH:mm:ss.fff', $inv)
+        if (($last - $t0).TotalSeconds -lt $To -and -not ($lines -match 'crash report')) {
+            Write-Warning "$name r${r}: só $([int]($last - $t0).TotalSeconds) s depois da carga; janela até $To s incompleta"
+        }
         $frames = 0; $secs = 0.0; $p50 = @(); $p95 = @(); $worst = 0.0
         foreach ($l in $lines) {
             if ($l -notmatch ' fps: ([\d.]+) quadros=(\d+) p50=([\d.]+)ms p95=([\d.]+)ms p99=([\d.]+)ms max=([\d.]+)ms') { continue }
@@ -93,6 +101,6 @@ $summary = foreach ($name in $Variants.Keys) {
     }
 }
 $summary | Format-Table -AutoSize | Out-String -Width 160 | Write-Host
-[ordered]@{ quando = $stamp; adapter = $Adapter; janela = @($From, $To); variantes = $Variants; rodadas = $rows; resumo = $summary } |
+[ordered]@{ quando = $stamp; missao = $Mission; adapter = $Adapter; janela = @($From, $To); variantes = $Variants; rodadas = $rows; resumo = $summary } |
     ConvertTo-Json -Depth 6 | Set-Content (Join-Path $outDir "$stamp.json") -Encoding utf8
 Write-Host "resultado: logs/bench/$stamp.json"

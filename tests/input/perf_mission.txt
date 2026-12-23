@@ -1,0 +1,15 @@
+# Medição por missão: a abertura insiste em START/A até a missão carregar; daí os tempos
+# contam da carga. Caminha e gira a câmera sem sair do começo da fase.
+30 0.3 press START
+35 0.3 press START
+40 0.3 press START
+45 0.3 press A
+mission
+17 6 stick L -20000 8000
++7 6 stick L 20000 -8000
++7 6 stick L -20000 -8000
++7 6 stick L 20000 8000
++7 6 stick L -20000 8000
++7 6 stick L 20000 -8000
++7 6 stick L -20000 -8000
++7 6 stick L 20000 8000

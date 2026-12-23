@@ -63,7 +63,25 @@ static void TestErrors() {
   CHECK(Parse("").events.empty() && Parse("").error.empty());
 }
 
+static void TestMissionSplit() {
+  auto r = Parse("30 1 press START\n+5 1 press A\nmission\n+2 1 press X\n");
+  CHECK(r.error.empty());
+  CHECK(r.opening == 2 && r.events.size() == 3);
+  CHECK(r.events[2].start == 2.0);  // relativo à carga, não ao último evento da abertura
+  std::vector<genrex::script::Event> opening(r.events.begin(), r.events.begin() + 2);
+  auto at = [&](double t) {
+    return StateAt(opening, genrex::script::OpeningTime(opening, t)).buttons;
+  };
+  CHECK(at(0.0) == 0 && at(30.5) == 0x0010 && at(35.5) == 0x1000 && at(38.0) == 0);
+  CHECK(at(40.5) == 0x0010 && at(45.5) == 0x1000);  // recomeça 4 s depois do fim (36 s)
+  CHECK(at(140.5) == 0x0010);
+  CHECK(!Parse("mission\n1 1 press A\n").error.empty());
+  CHECK(!Parse("1 1 press A\nmission\nmission\n").error.empty());
+  CHECK(Parse("1 1 press A\n").opening == 0);
+}
+
 int main() {
+  TestMissionSplit();
   TestPressAndTiming();
   TestOverlapCombines();
   TestErrors();

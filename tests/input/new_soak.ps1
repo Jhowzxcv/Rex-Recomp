@@ -1,8 +1,8 @@
 # Rex-Recomp — autor: Jhowzxcv (https://github.com/Jhowzxcv)
 <#
 .SYNOPSIS
-  Gera um roteiro de resistência em jogo: abre a 1ª fase e varia movimento, câmera,
-  pulo e ataques por N minutos. Cai, morre e volta ao checkpoint sozinho. A cada
+  Gera um roteiro de resistência em jogo: abre a missão (a do save, ou GENREX_MISSION) e
+  varia movimento, câmera, pulo e ataques por N minutos. Cai, morre e volta ao checkpoint sozinho. A cada
   40 s aperta START, A, A: na tela de título isso retoma o jogo; em jogo, pausa e volta.
 .PARAMETER Out      Roteiro gerado (padrão logs/soak-fase1.txt).
 .PARAMETER Minutes  Duração em jogo (padrão 20).
@@ -17,9 +17,9 @@ $pick = { param($list) $list[$random.Next($list.Count)] }
 $sticks = '0 32000', '22000 22000', '32000 0', '-22000 22000', '-32000 0', '22000 -22000', '0 -32000', '-22000 -22000'
 $buttons = 'X', 'X', 'Y', 'A', 'A', 'B', 'A+X', 'RB', 'LB'
 $lines = [Collections.Generic.List[string]]::new()
-# Abertura igual à do perf_skydive.txt.
-$lines.AddRange([string[]]@('30 0.3 press START', '35 0.3 press START', '40 0.3 press START', '45 0.3 press A'))
-$start = 65.0
+# Abertura igual à do perf_mission.txt; depois de "mission", os tempos contam da carga.
+$lines.AddRange([string[]]@('30 0.3 press START', '35 0.3 press START', '40 0.3 press START', '45 0.3 press A', 'mission'))
+$start = 17.0
 # Dentro de aspas o PowerShell escreve números com ponto decimal em qualquer idioma.
 for ($t = $start; $t -lt $start + 60 * $Minutes; $t += 4) {
     if ($t -gt $start -and ($t - $start) % 40 -eq 0) {
