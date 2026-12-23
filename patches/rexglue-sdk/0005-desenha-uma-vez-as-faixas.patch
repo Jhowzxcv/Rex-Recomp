@@ -1,0 +1,1132 @@
+diff --git a/src/gpu/xenos/command_processor.cpp b/src/gpu/xenos/command_processor.cpp
+index d6199811..fc5c332f 100644
+--- a/src/gpu/xenos/command_processor.cpp
++++ b/src/gpu/xenos/command_processor.cpp
+@@ -731,8 +731,23 @@ bool CommandProcessor::ExecutePacketType3(memory::RingBuffer* reader, u32 packet
+                 reader->GetReadCount(), count * sizeof(u32));
+   }
+ 
++  packet_bin_mask_ = (packet & 1) ? bin_mask_ : UINT64_MAX;
+   if (packet & 1) {
++    if (opcode == PM4_SET_CONSTANT2) {
++      FollowPredicatedSetConstant2(*reader, count);
++    }
+     bool any_pass = (bin_select_ & bin_mask_) != 0;
++    if (!any_pass) {
++      if (opcode == PM4_DRAW_INDX || opcode == PM4_DRAW_INDX_2) {
++        any_pass = tiled_pass_.OnRejectedDraw(
++            bin_mask_, register_file_->Get<xenos::reg::RB_MODECONTROL>().edram_mode ==
++                           xenos::EDRAMMode::kCopy);
++      } else if (opcode != PM4_SET_CONSTANT2 && opcode != PM4_NOP && opcode != PM4_EVENT_WRITE &&
++                 opcode != PM4_EVENT_WRITE_SHD && opcode != PM4_EVENT_WRITE_CFL &&
++                 opcode != PM4_EVENT_WRITE_EXT && opcode != PM4_EVENT_WRITE_ZPD) {
++        tiled_pass_.OnRejectedPacket();
++      }
++    }
+     if (!any_pass || opcode == PM4_XE_SWAP) {
+       reader->AdvanceRead(count * sizeof(u32));
+       return true;
+@@ -828,6 +843,7 @@ bool CommandProcessor::ExecutePacketType3(memory::RingBuffer* reader, u32 packet
+     case PM4_SET_BIN_SELECT_LO: {
+       u32 value = reader->ReadAndSwap<u32>();
+       bin_select_ = (bin_select_ & 0xFFFFFFFF00000000ull) | value;
++      tiled_pass_.OnBinSelect(bin_select_);
+       result = true;
+     } break;
+     case PM4_SET_BIN_SELECT_HI: {
+@@ -847,6 +863,7 @@ bool CommandProcessor::ExecutePacketType3(memory::RingBuffer* reader, u32 packet
+       u64 val_hi = reader->ReadAndSwap<u32>();
+       u64 val_lo = reader->ReadAndSwap<u32>();
+       bin_select_ = (val_hi << 32) | val_lo;
++      tiled_pass_.OnBinSelect(bin_select_);
+       result = true;
+     } break;
+     case PM4_CONTEXT_UPDATE: {
+@@ -1404,6 +1421,17 @@ bool CommandProcessor::ExecutePacketType3_SET_CONSTANT2(memory::RingBuffer* read
+   return true;
+ }
+ 
++void CommandProcessor::FollowPredicatedSetConstant2(memory::RingBuffer& reader, u32 count) {
++  const size_t read_offset = reader.GetReadOffset();
++  const u32 index = reader.ReadAndSwap<u32>() & 0xFFFF;
++  if (index >= TiledPass::kWindowRegister && index <= TiledPass::kCopyDestBaseRegister) {
++    for (u32 i = 0; i + 1 < count; ++i) {
++      tiled_pass_.OnPredicatedRegister(bin_mask_, index + i, reader.ReadAndSwap<u32>());
++    }
++  }
++  reader.SetReadOffset(read_offset);
++}
++
+ bool CommandProcessor::ExecutePacketType3_LOAD_ALU_CONSTANT(memory::RingBuffer* reader,
+                                                             [[maybe_unused]] u32 packet,
+                                                             [[maybe_unused]] u32 count) {
+diff --git a/src/gpu/xenos/command_processor.h b/src/gpu/xenos/command_processor.h
+index 1e9cb03c..e675f0f1 100644
+--- a/src/gpu/xenos/command_processor.h
++++ b/src/gpu/xenos/command_processor.h
+@@ -39,6 +39,7 @@
+ #include <rex/platform/sync.h>
+ #include "gpu/xenos/host/presenter.h"
+ #include "gpu/xenos/xenos_export.h"
++#include "gpu/xenos/tiled_pass.h"
+ 
+ namespace rex::gpu {
+ 
+@@ -362,6 +363,8 @@ class REX_GPU_XENOS_API CommandProcessor : public rex::NonCopyable {
+   bool ExecutePacketType3_DRAW_INDX_2(memory::RingBuffer* reader, u32 packet, u32 count);
+   bool ExecutePacketType3_SET_CONSTANT(memory::RingBuffer* reader, u32 packet, u32 count);
+   bool ExecutePacketType3_SET_CONSTANT2(memory::RingBuffer* reader, u32 packet, u32 count);
++  /** Lets tiled_pass_ see registers that are set for one tile, even if it's not the current one. */
++  void FollowPredicatedSetConstant2(memory::RingBuffer& reader, u32 count);
+   bool ExecutePacketType3_LOAD_ALU_CONSTANT(memory::RingBuffer* reader, u32 packet, u32 count);
+   bool ExecutePacketType3_SET_SHADER_CONSTANTS(memory::RingBuffer* reader, u32 packet, u32 count);
+   bool ExecutePacketType3_IM_LOAD(memory::RingBuffer* reader, u32 packet, u32 count);
+@@ -424,6 +427,9 @@ class REX_GPU_XENOS_API CommandProcessor : public rex::NonCopyable {
+ 
+   u64 bin_select_ = 0xFFFFFFFFull;
+   u64 bin_mask_ = 0xFFFFFFFFull;
++  /** bin_mask_ if the current packet is predicated, otherwise all ones. */
++  u64 packet_bin_mask_ = UINT64_MAX;
++  TiledPass tiled_pass_;
+ 
+   Shader* active_vertex_shader_ = nullptr;
+   Shader* active_pixel_shader_ = nullptr;
+diff --git a/src/gpu/xenos/d3d12/command_processor.cpp b/src/gpu/xenos/d3d12/command_processor.cpp
+index 5dbfd04f..b3c6d8b3 100644
+--- a/src/gpu/xenos/d3d12/command_processor.cpp
++++ b/src/gpu/xenos/d3d12/command_processor.cpp
+@@ -1794,6 +1794,7 @@ void D3D12CommandProcessor::OnGammaRampPWLValueWritten() {
+ 
+ void D3D12CommandProcessor::IssueSwap([[maybe_unused]] u32 frontbuffer_ptr, u32 frontbuffer_width,
+                                       u32 frontbuffer_height) {
++  LogTiledPasses();
+   REX_PROFILE_SCOPE("gpu");
+   vertex_buffers_in_sync_[0] = 0;
+   vertex_buffers_in_sync_[1] = 0;
+@@ -2161,6 +2162,17 @@ bool D3D12CommandProcessor::IssueDraw([[maybe_unused]] xenos::PrimitiveType prim
+     return IssueCopy();
+   }
+ 
++  const TiledPass::DrawAction tiled_draw_action = tiled_pass_.OnDraw(
++      packet_bin_mask_, GetTiledPassSurface(), GetTiledPassWindow(), CanMergeTiles());
++  if (tiled_draw_action == TiledPass::DrawAction::kSkip) {
++    return true;
++  }
++  const bool draw_merged_tiles = tiled_draw_action == TiledPass::DrawAction::kMerged;
++  if (tiled_pass_.TakeMergeBegun()) {
++    render_target_cache_->BeginMergedTiles(tiled_pass_.GetImageHeight(),
++                                           tiled_pass_.GetInitialContents());
++  }
++
+   bool surface_pitch_is_zero = regs.Get<xenos::reg::RB_SURFACE_INFO>().surface_pitch == 0;
+ 
+   auto vertex_shader = static_cast<D3D12Shader*>(GetActiveVertexShader());
+@@ -2240,8 +2252,12 @@ bool D3D12CommandProcessor::IssueDraw([[maybe_unused]] xenos::PrimitiveType prim
+   u32 normalized_color_mask =
+       pixel_shader ? draw_state::GetNormalizedColorMask(regs, pixel_shader->GetWritesColorTargets())
+                    : 0;
+-  if (!render_target_cache_->Update(is_rasterization_done, normalized_depth_control,
+-                                    normalized_color_mask, *vertex_shader, pixel_shader)) {
++  render_target_cache_->SetDrawingMergedTiles(draw_merged_tiles);
++  const bool render_targets_updated =
++      render_target_cache_->Update(is_rasterization_done, normalized_depth_control,
++                                   normalized_color_mask, *vertex_shader, pixel_shader);
++  render_target_cache_->SetDrawingMergedTiles(false);
++  if (!render_targets_updated) {
+     return false;
+   }
+ 
+@@ -2261,6 +2277,10 @@ bool D3D12CommandProcessor::IssueDraw([[maybe_unused]] xenos::PrimitiveType prim
+     bound_depth_and_color_render_target_bits =
+         render_target_cache_->GetLastUpdateBoundRenderTargets(
+             bound_depth_and_color_render_target_formats);
++    if (bound_depth_and_color_render_target_bits & ~u32{0b11}) {
++      // Only depth and the first color render target are checked by CanMergeTiles.
++      tiled_pass_.Fail("more than one color render target");
++    }
+   } else {
+     bound_depth_and_color_render_target_bits = 0;
+   }
+@@ -2325,6 +2345,22 @@ bool D3D12CommandProcessor::IssueDraw([[maybe_unused]] xenos::PrimitiveType prim
+ 
+   draw_state::Scissor scissor;
+   draw_state::GetScissor(regs, scissor);
++  if (draw_merged_tiles) {
++    const TiledPass::DrawArea area =
++        tiled_pass_.GetMergedArea(packet_bin_mask_, GetTiledPassWindow());
++    if (area.is_of_image) {
++      const u32 right =
++          std::min(area.scissor.right, u32{regs.Get<xenos::reg::RB_SURFACE_INFO>().surface_pitch});
++      scissor.offset[0] = std::min(area.scissor.left, right);
++      scissor.offset[1] = area.scissor.top;
++      scissor.extent[0] = right - scissor.offset[0];
++      scissor.extent[1] = area.scissor.bottom - area.scissor.top;
++    } else {
++      viewport_info.xy_offset[1] += area.first_row * draw_resolution_scale_y;
++      scissor.offset[1] = std::min(scissor.offset[1] + area.first_row, area.end_row);
++      scissor.extent[1] = std::min(scissor.extent[1], area.end_row - scissor.offset[1]);
++    }
++  }
+   scissor.offset[0] *= draw_resolution_scale_x;
+   scissor.offset[1] *= draw_resolution_scale_y;
+   scissor.extent[0] *= draw_resolution_scale_x;
+@@ -2718,7 +2754,92 @@ bool D3D12CommandProcessor::IssueDrawMemexportReadbackFastPath(u32 total_size) {
+   return true;
+ }
+ 
++TiledPass::Surface D3D12CommandProcessor::GetTiledPassSurface() const {
++  const xenos::RegisterFile& regs = *register_file_;
++  return {regs[std::to_underlying(xenos::Register::RB_SURFACE_INFO)],
++          regs[std::to_underlying(xenos::Register::RB_DEPTH_INFO)],
++          regs[std::to_underlying(xenos::Register::RB_COLOR_INFO)]};
++}
++
++TiledPass::Window D3D12CommandProcessor::GetTiledPassWindow() const {
++  const xenos::RegisterFile& regs = *register_file_;
++  return {regs[TiledPass::kWindowRegister], regs[TiledPass::kWindowRegister + 1],
++          regs[TiledPass::kWindowRegister + 2]};
++}
++
++void D3D12CommandProcessor::LogTiledPasses() {
++  if (tiled_pass_.GetMergedPassCount() && !tiled_pass_logged_merging_) {
++    tiled_pass_logged_merging_ = true;
++    REXGPU_INFO("Predicated tiling: drawing the {} tiles of the image at once",
++                tiled_pass_.GetTileCount());
++  }
++  if (tiled_pass_.GetFailedMergeCount() != tiled_pass_logged_failed_merges_) {
++    tiled_pass_logged_failed_merges_ = tiled_pass_.GetFailedMergeCount();
++    REXGPU_WARN("Predicated tiling: a frame drawn at once was wrong ({}), {} in total",
++                tiled_pass_.GetMergeFailure(), tiled_pass_logged_failed_merges_);
++  }
++  if (tiled_pass_.GetFailure() && tiled_pass_.GetFailure() != tiled_pass_logged_failure_) {
++    tiled_pass_logged_failure_ = tiled_pass_.GetFailure();
++    REXGPU_INFO("Predicated tiling: tiles must be drawn separately ({})",
++                tiled_pass_logged_failure_);
++  }
++}
++
++bool D3D12CommandProcessor::CanMergeTiles() const {
++  const xenos::RegisterFile& regs = *register_file_;
++  return GetXenosSettings().merge_tiled_draws.Get() &&
++         GetXenosSettings().direct_host_resolve.Get() &&
++         render_target_cache_->GetPath() == RenderTargetCache::Path::kHostRenderTargets &&
++         regs.Get<xenos::reg::RB_DEPTH_INFO>().depth_format ==
++             xenos::DepthRenderTargetFormat::kD24S8 &&
++         regs.Get<xenos::reg::RB_COLOR_INFO>().color_format ==
++             xenos::ColorRenderTargetFormat::k_8_8_8_8;
++}
++
+ bool D3D12CommandProcessor::IssueCopy() {
++  xenos::RegisterFile& regs = *register_file_;
++  const auto copy_control = regs.Get<xenos::reg::RB_COPY_CONTROL>();
++  u32& copy_dest_base = regs[TiledPass::kCopyDestBaseRegister];
++  const TiledPass::CopyAction action = tiled_pass_.OnCopy(
++      packet_bin_mask_, GetTiledPassSurface(), GetTiledPassWindow(), copy_dest_base,
++      copy_control.depth_clear_enable || copy_control.color_clear_enable);
++  auto copy = [this](std::optional<u32> merged_tiles_row) {
++    render_target_cache_->SetMergedTilesResolveRow(merged_tiles_row);
++    const bool succeeded = IssueCopyForCurrentTile();
++    render_target_cache_->SetMergedTilesResolveRow(std::nullopt);
++    tiled_pass_.OnCopyDone(render_target_cache_->GetLastResolveResult());
++    return succeeded;
++  };
++  switch (action) {
++    case TiledPass::CopyAction::kSkip:
++      return true;
++    case TiledPass::CopyAction::kFromMerged:
++      return copy(tiled_pass_.GetTileRow());
++    case TiledPass::CopyAction::kEveryTileFromMerged: {
++      // What the title does when it reaches this copy in each of the tiles.
++      const TiledPass::Window window = GetTiledPassWindow();
++      const u32 first_copy_dest_base = copy_dest_base;
++      auto set_window = [&regs](const TiledPass::Window& values) {
++        for (u32 i = 0; i < values.size(); ++i) {
++          regs[TiledPass::kWindowRegister + i] = values[i];
++        }
++      };
++      bool succeeded = true;
++      for (u32 i = 0; i < tiled_pass_.GetTileCount(); ++i) {
++        set_window(tiled_pass_.GetTileWindow(i));
++        copy_dest_base = tiled_pass_.GetTileCopyDestBase(i);
++        succeeded &= copy(tiled_pass_.GetTileRow(i));
++      }
++      set_window(window);
++      copy_dest_base = first_copy_dest_base;
++      return succeeded;
++    }
++    default:
++      return copy(std::nullopt);
++  }
++}
++
++bool D3D12CommandProcessor::IssueCopyForCurrentTile() {
+ #if REXGPU_FINE_GRAINED_DRAW_SCOPES
+   REX_PROFILE_SCOPE("gpu");
+ #endif  // REXGPU_FINE_GRAINED_DRAW_SCOPES
+diff --git a/src/gpu/xenos/d3d12/command_processor.h b/src/gpu/xenos/d3d12/command_processor.h
+index e0b3f560..5a2ad7d1 100644
+--- a/src/gpu/xenos/d3d12/command_processor.h
++++ b/src/gpu/xenos/d3d12/command_processor.h
+@@ -239,6 +239,17 @@ class D3D12CommandProcessor : public CommandProcessor {
+   bool IssueCopy() override;
+ 
+  private:
++  TiledPass::Surface GetTiledPassSurface() const;
++  TiledPass::Window GetTiledPassWindow() const;
++  /** Whether tiled_pass_ may draw the current surface once for all tiles. */
++  bool CanMergeTiles() const;
++  void LogTiledPasses();
++  /** IssueCopy without what TiledPass changes. */
++  bool IssueCopyForCurrentTile();
++  const char* tiled_pass_logged_failure_ = nullptr;
++  bool tiled_pass_logged_merging_ = false;
++  u64 tiled_pass_logged_failed_merges_ = 0;
++
+   static constexpr u32 kQueueFrames = 3;
+ 
+   /**
+diff --git a/src/gpu/xenos/d3d12/render_target_cache.cpp b/src/gpu/xenos/d3d12/render_target_cache.cpp
+index b9013d8a..2b00107b 100644
+--- a/src/gpu/xenos/d3d12/render_target_cache.cpp
++++ b/src/gpu/xenos/d3d12/render_target_cache.cpp
+@@ -926,7 +926,16 @@ bool D3D12RenderTargetCache::Initialize() {
+   return true;
+ }
+ 
++void D3D12RenderTargetCache::ClearCache() {
++  merged_tiles_render_targets_.clear();
++  merged_tiles_retired_render_targets_.clear();
++  RenderTargetCache::ClearCache();
++}
++
+ void D3D12RenderTargetCache::Shutdown(bool from_destructor) {
++  merged_tiles_render_targets_.clear();
++  merged_tiles_retired_render_targets_.clear();
++
+   gpu::d3d12::objects::ReleaseAndNull(resolve_rov_clear_64bpp_pipeline_);
+   gpu::d3d12::objects::ReleaseAndNull(resolve_rov_clear_32bpp_pipeline_);
+   gpu::d3d12::objects::ReleaseAndNull(resolve_rov_clear_root_signature_);
+@@ -1117,6 +1126,7 @@ bool D3D12RenderTargetCache::Resolve(IPhysicalMemory& memory, D3D12SharedMemory&
+                                      u32& written_length_out) {
+   written_address_out = 0;
+   written_length_out = 0;
++  last_resolve_result_ = {};
+ 
+   bool draw_resolution_scaled = IsDrawResolutionScaled();
+ 
+@@ -1129,9 +1139,25 @@ bool D3D12RenderTargetCache::Resolve(IPhysicalMemory& memory, D3D12SharedMemory&
+     return false;
+   }
+ 
++  last_resolve_result_.succeeded = true;
++  last_resolve_result_.copied_directly = true;
+   if (!resolve_info.coordinate_info.width_div_8 || !resolve_info.height_div_8) {
+     return true;
+   }
++  last_resolve_result_.clears_depth = resolve_info.IsClearingDepth();
++  last_resolve_result_.clears_color = resolve_info.IsClearingColor();
++  if (last_resolve_result_.clears_depth && last_resolve_result_.clears_color) {
++    TiledPass::Rectangle& rectangle = last_resolve_result_.rectangle;
++    // An area not beginning in the first tile of the render targets is not a tile of an image.
++    if (resolve_info.depth_edram_info.base_tiles == resolve_info.depth_original_base &&
++        resolve_info.color_edram_info.base_tiles == resolve_info.color_original_base) {
++      rectangle.left = u32{resolve_info.coordinate_info.edram_offset_x_div_8} * 8;
++      rectangle.top = u32{resolve_info.coordinate_info.edram_offset_y_div_8} * 8;
++      rectangle.right = rectangle.left + u32{resolve_info.coordinate_info.width_div_8} * 8;
++      rectangle.bottom = rectangle.top + u32{resolve_info.height_div_8} * 8;
++    }
++    last_resolve_result_.clear = {resolve_info.rb_depth_clear, resolve_info.GetColorClearValue()};
++  }
+ 
+   DeferredCommandList& command_list = command_processor_.GetDeferredCommandList();
+ 
+@@ -1164,6 +1190,7 @@ bool D3D12RenderTargetCache::Resolve(IPhysicalMemory& memory, D3D12SharedMemory&
+           }
+         }
+         if (!direct_resolved) {
++          last_resolve_result_.copied_directly = false;
+           u32 dump_base;
+           u32 dump_row_length_used;
+           u32 dump_rows;
+@@ -1357,6 +1384,7 @@ bool D3D12RenderTargetCache::Resolve(IPhysicalMemory& memory, D3D12SharedMemory&
+     cleared = true;
+   }
+ 
++  last_resolve_result_.succeeded = copied && cleared;
+   return copied && cleared;
+ }
+ 
+@@ -1490,16 +1518,15 @@ DXGI_FORMAT D3D12RenderTargetCache::GetDepthSRVStencilDXGIFormat(
+   }
+ }
+ 
+-std::unique_ptr<RenderTargetCache::RenderTarget> D3D12RenderTargetCache::CreateRenderTarget(
+-    RenderTargetKey key) {
++std::unique_ptr<RenderTargetCache::RenderTarget> D3D12RenderTargetCache::CreateRenderTargetOfHeight(
++    RenderTargetKey key, u32 height) {
+   ID3D12Device* device = command_processor_.GetD3D12Provider().GetDevice();
+ 
+   D3D12_RESOURCE_DESC resource_desc;
+   resource_desc.Dimension = D3D12_RESOURCE_DIMENSION_TEXTURE2D;
+   resource_desc.Alignment = 0;
+   resource_desc.Width = u64{key.GetWidth()} * GetDrawResolutionScaleX();
+-  resource_desc.Height =
+-      GetRenderTargetHeight(key.pitch_tiles_at_32bpp, key.msaa_samples) * GetDrawResolutionScaleY();
++  resource_desc.Height = height * GetDrawResolutionScaleY();
+   resource_desc.DepthOrArraySize = 1;
+   resource_desc.MipLevels = 1;
+   if (key.is_depth) {
+@@ -4193,10 +4220,85 @@ void D3D12RenderTargetCache::PerformTransfersAndResolveClears(
+   }
+ }
+ 
++void D3D12RenderTargetCache::BeginMergedTiles(u32 height,
++                                              const TiledPass::Clear& initial_contents) {
++  ++merged_tiles_pass_;
++  merged_tiles_height_ = height;
++  merged_tiles_initial_contents_ = initial_contents;
++}
++
++D3D12RenderTargetCache::D3D12RenderTarget* D3D12RenderTargetCache::GetMergedTilesRenderTarget(
++    RenderTargetKey key, bool create) {
++  auto it = merged_tiles_render_targets_.find(key);
++  if (it != merged_tiles_render_targets_.end() && it->second.pass == merged_tiles_pass_) {
++    return static_cast<D3D12RenderTarget*>(it->second.render_target.get());
++  }
++  if (!create) {
++    return nullptr;
++  }
++  MergedTilesRenderTarget& merged = merged_tiles_render_targets_[key];
++  if (merged.height < merged_tiles_height_) {
++    if (merged.render_target) {
++      // The GPU may still be using it.
++      merged_tiles_retired_render_targets_.push_back(std::move(merged.render_target));
++    }
++    merged.height = merged_tiles_height_;
++    merged.render_target = CreateRenderTargetOfHeight(key, merged_tiles_height_);
++  }
++  if (!merged.render_target) {
++    return nullptr;
++  }
++  merged.pass = merged_tiles_pass_;
++  auto& render_target = static_cast<D3D12RenderTarget&>(*merged.render_target);
++  DeferredCommandList& command_list = command_processor_.GetDeferredCommandList();
++  // CanMergeTiles allows only these formats.
++  if (key.is_depth) {
++    const u32 clear_value = merged_tiles_initial_contents_.depth;
++    command_processor_.PushTransitionBarrier(
++        render_target.GetResource(),
++        render_target.SetResourceState(D3D12_RESOURCE_STATE_DEPTH_WRITE),
++        D3D12_RESOURCE_STATE_DEPTH_WRITE);
++    command_processor_.SubmitBarriers();
++    command_list.D3DClearDepthStencilView(render_target.GetDescriptorDraw().GetHandle(),
++                                          D3D12_CLEAR_FLAG_DEPTH | D3D12_CLEAR_FLAG_STENCIL,
++                                          xenos::UNorm24To32(clear_value >> 8), clear_value & 0xFF,
++                                          0, nullptr);
++  } else {
++    f32 clear_value[4];
++    for (u32 i = 0; i < 4; ++i) {
++      clear_value[i] =
++          static_cast<f32>((merged_tiles_initial_contents_.color >> (i * 8)) & 0xFF) *
++          (1.0f / 0xFF);
++    }
++    command_processor_.PushTransitionBarrier(
++        render_target.GetResource(),
++        render_target.SetResourceState(D3D12_RESOURCE_STATE_RENDER_TARGET),
++        D3D12_RESOURCE_STATE_RENDER_TARGET);
++    command_processor_.SubmitBarriers();
++    command_list.D3DClearRenderTargetView(render_target.GetDescriptorDraw().GetHandle(),
++                                          clear_value, 0, nullptr);
++  }
++  return &render_target;
++}
++
+ void D3D12RenderTargetCache::SetCommandListRenderTargets(
+     RenderTarget* const* depth_and_color_render_targets) {
+   REX_ASSERT(GetPath() == Path::kHostRenderTargets);
+ 
++  RenderTarget* merged_render_targets[1 + xenos::kMaxColorRenderTargets];
++  if (drawing_merged_tiles_) {
++    for (u32 i = 0; i < 1 + xenos::kMaxColorRenderTargets; ++i) {
++      RenderTarget* render_target = depth_and_color_render_targets[i];
++      merged_render_targets[i] =
++          render_target ? GetMergedTilesRenderTarget(render_target->GetKey(), true) : nullptr;
++      if (render_target && !merged_render_targets[i]) {
++        REXGPU_ERROR("D3D12RenderTargetCache: No render target for merged tiles");
++        merged_render_targets[i] = render_target;
++      }
++    }
++    depth_and_color_render_targets = merged_render_targets;
++  }
++
+   if (depth_and_color_render_targets[0]) {
+     auto& d3d12_rt = *static_cast<D3D12RenderTarget*>(depth_and_color_render_targets[0]);
+     command_processor_.PushTransitionBarrier(
+@@ -4853,6 +4955,15 @@ bool D3D12RenderTargetCache::TryResolveCopyDirectly(
+       return false;
+     }
+   }
++  if (merged_tiles_resolve_row_) {
++    // The same tiles of the EDRAM, but of the targets that have the whole image.
++    for (DirectResolvePart& part : direct_resolve_parts_) {
++      part.render_target = GetMergedTilesRenderTarget(part.render_target->GetKey(), false);
++      if (!part.render_target) {
++        return false;
++      }
++    }
++  }
+ 
+   if (scaled) {
+     // Commits from the extent start, while the bound buffer begins at the base.
+@@ -4945,7 +5056,8 @@ bool D3D12RenderTargetCache::TryResolveCopyDirectly(
+     }
+     const u32 source_tile = dump_base + part.row * dump_pitch + part.column - key.base_tiles;
+     const i32 source_x = static_cast<i32>(source_tile % dump_pitch) * tile_width + (x0 - part_x);
+-    const i32 source_y = static_cast<i32>(source_tile / dump_pitch) * tile_height + (y0 - part_y);
++    const i32 source_y = static_cast<i32>(source_tile / dump_pitch) * tile_height + (y0 - part_y) +
++                         static_cast<i32>(merged_tiles_resolve_row_.value_or(0) * scale_y);
+     DirectResolveConstants constants;
+     constants.copy = copy_constants;
+     constants.part_origin = static_cast<u32>(x0 | (y0 << 16));
+diff --git a/src/gpu/xenos/d3d12/render_target_cache.h b/src/gpu/xenos/d3d12/render_target_cache.h
+index 0981e092..289228bd 100644
+--- a/src/gpu/xenos/d3d12/render_target_cache.h
++++ b/src/gpu/xenos/d3d12/render_target_cache.h
+@@ -18,6 +18,7 @@
+ #include <deque>
+ #include <functional>
+ #include <memory>
++#include <optional>
+ #include <unordered_map>
+ #include <utility>
+ #include <vector>
+@@ -35,6 +36,7 @@
+ #include "gpu/xenos/host/d3d12/d3d12_provider.h"
+ #include "gpu/xenos/host/d3d12/d3d12_upload_buffer_pool.h"
+ #include "gpu/xenos/host/d3d12/d3d12_objects.h"
++#include "gpu/xenos/tiled_pass.h"
+ namespace rex::gpu::d3d12 {
+ 
+ class D3D12CommandProcessor;
+@@ -91,6 +93,28 @@ class D3D12RenderTargetCache final : public RenderTargetCache {
+   bool Resolve(IPhysicalMemory& memory, D3D12SharedMemory& shared_memory,
+                D3D12TextureCache& texture_cache, u32& written_address_out, u32& written_length_out);
+ 
++  /** What the last Resolve did, for TiledPass. */
++  const TiledPass::ResolveResult& GetLastResolveResult() const { return last_resolve_result_; }
++
++  /**
++   * Begins drawing all tiles of a predicated tiling pass at once, see TiledPass. The targets for it
++   * are created and cleared to the initial contents when they are used for the first time.
++   *
++   * @param height Height of the whole image, in guest pixels.
++   */
++  void BeginMergedTiles(u32 height, const TiledPass::Clear& initial_contents);
++  /** Whether Update binds the targets as high as the image instead of those of one tile. */
++  void SetDrawingMergedTiles(bool drawing) { drawing_merged_tiles_ = drawing; }
++  /**
++   * Makes Resolve copy from the targets as high as the image. Clearing is still done in those of
++   * one tile, as they are what remains in the EDRAM after the pass.
++   *
++   * @param row Where the current tile begins in the image, in guest pixels.
++   */
++  void SetMergedTilesResolveRow(std::optional<u32> row) { merged_tiles_resolve_row_ = row; }
++
++  void ClearCache() override;
++
+   bool IsGammaRenderTargetAsUnorm16() const { return gamma_render_target_as_unorm16_; }
+ 
+   /**
+@@ -117,7 +141,10 @@ class D3D12RenderTargetCache final : public RenderTargetCache {
+   u32 GetMaxRenderTargetWidth() const override { return D3D12_REQ_TEXTURE2D_U_OR_V_DIMENSION; }
+   u32 GetMaxRenderTargetHeight() const override { return D3D12_REQ_TEXTURE2D_U_OR_V_DIMENSION; }
+ 
+-  std::unique_ptr<RenderTarget> CreateRenderTarget(RenderTargetKey key) override;
++  std::unique_ptr<RenderTarget> CreateRenderTarget(RenderTargetKey key) override {
++    return CreateRenderTargetOfHeight(
++        key, GetRenderTargetHeight(key.pitch_tiles_at_32bpp, key.msaa_samples));
++  }
+ 
+   bool IsHostDepthEncodingDifferent(xenos::DepthRenderTargetFormat format) const override;
+ 
+@@ -617,6 +644,15 @@ class D3D12RenderTargetCache final : public RenderTargetCache {
+       const u64* render_target_resolve_clear_values = nullptr,
+       const Transfer::Rectangle* resolve_clear_rectangle = nullptr);
+ 
++  /** @param height In guest pixels. */
++  std::unique_ptr<RenderTarget> CreateRenderTargetOfHeight(RenderTargetKey key, u32 height);
++
++  /**
++   * Returns the target as high as the image for what the title draws to the render target of the
++   * key, null if it wasn't used in the current merged pass and create is false, or on an error.
++   */
++  D3D12RenderTarget* GetMergedTilesRenderTarget(RenderTargetKey key, bool create);
++
+   /** Takes 1 + xenos::kMaxColorRenderTargets render targets, depth first, then color. */
+   void SetCommandListRenderTargets(RenderTarget* const* depth_and_color_render_targets);
+ 
+@@ -699,6 +735,23 @@ class D3D12RenderTargetCache final : public RenderTargetCache {
+   ID3D12RootSignature* direct_resolve_root_signature_ = nullptr;
+   /** Indexed by whether the source is depth, then by whether it's 4x multisampled. */
+   ID3D12PipelineState* direct_resolve_pipelines_[2][2] = {};
++  /** Rex-Recomp: targets for drawing all tiles of a predicated tiling pass at once. */
++  struct MergedTilesRenderTarget {
++    std::unique_ptr<RenderTarget> render_target;
++    u32 height = 0;
++    u64 pass = 0;
++  };
++  std::unordered_map<RenderTargetKey, MergedTilesRenderTarget, RenderTargetKey::Hasher>
++      merged_tiles_render_targets_;
++  /** Replaced by higher ones, destroyed in ClearCache. */
++  std::vector<std::unique_ptr<RenderTarget>> merged_tiles_retired_render_targets_;
++  u64 merged_tiles_pass_ = 0;
++  u32 merged_tiles_height_ = 0;
++  TiledPass::Clear merged_tiles_initial_contents_;
++  bool drawing_merged_tiles_ = false;
++  std::optional<u32> merged_tiles_resolve_row_;
++  TiledPass::ResolveResult last_resolve_result_;
++
+   u64 direct_resolve_attempt_count_ = 0;
+   u64 direct_resolve_success_count_ = 0;
+   u64 direct_resolve_fallback_count_ = 0;
+diff --git a/src/gpu/xenos/tiled_pass.h b/src/gpu/xenos/tiled_pass.h
+new file mode 100644
+index 00000000..f5c5858f
+--- /dev/null
++++ b/src/gpu/xenos/tiled_pass.h
+@@ -0,0 +1,521 @@
++/**
++ * @file        gpu/xenos/tiled_pass.h
++ *
++ * @brief       Rex-Recomp: draws once what predicated tiling repeats for every tile.
++ *
++ *              A 1280x720 4x MSAA image doesn't fit in the EDRAM, so the title draws it in
++ *              horizontal tiles, running the same command buffer once per tile. The console
++ *              measures the screen extents of every draw in the first tile, and skips it in the
++ *              tiles that it doesn't touch. Here the extents are reported as the whole screen, so
++ *              everything is drawn in all tiles, and the vertex work is done 3 times.
++ *
++ *              The host has no EDRAM size limit. The first tile can be drawn to targets as high as
++ *              the whole image, the draws skipped in the other tiles, and the resolves of every
++ *              tile can read its rows there. This class only follows the packets and decides; the
++ *              backend draws and copies.
++ *
++ *              A pass is merged only when the previous one with the same shape ran the normal way
++ *              and met all the conditions, so the contents that every tile begins with are known.
++ */
++
++#pragma once
++
++#include <algorithm>
++#include <array>
++#include <cstddef>
++#include <vector>
++
++#include <rex/types.h>
++
++namespace rex::gpu {
++
++class TiledPass {
++ public:
++  static constexpr u32 kMaxTiles = 8;
++
++  /** PA_SC_WINDOW_OFFSET, PA_SC_WINDOW_SCISSOR_TL and PA_SC_WINDOW_SCISSOR_BR. */
++  static constexpr u32 kWindowRegister = 0x2080;
++  static constexpr u32 kWindowRegisterCount = 3;
++  using Window = std::array<u32, kWindowRegisterCount>;
++  static constexpr u32 kCopyDestBaseRegister = 0x2319;
++
++  struct Surface {
++    u32 surface_info = 0;
++    u32 depth_info = 0;
++    u32 color_info = 0;
++    bool operator==(const Surface&) const = default;
++  };
++
++  struct Rectangle {
++    u32 left = 0;
++    u32 top = 0;
++    u32 right = 0;
++    u32 bottom = 0;
++    bool IsEmpty() const { return left >= right || top >= bottom; }
++  };
++
++  struct Clear {
++    u32 depth = 0;
++    u64 color = 0;
++    bool operator==(const Clear&) const = default;
++  };
++
++  /** What a resolve did, in pixels of the current tile. */
++  struct ResolveResult {
++    bool succeeded = false;
++    /** Copied from the host render targets, without the round trip through the EDRAM buffer. */
++    bool copied_directly = false;
++    bool clears_depth = false;
++    bool clears_color = false;
++    Rectangle rectangle;
++    Clear clear;
++  };
++
++  /** Where a draw to the high targets goes. */
++  struct DrawArea {
++    /** Whether the registers have the coordinates of the image, with the scissor of the tile. */
++    bool is_of_image = false;
++    /** If is_of_image, the scissor in all the tiles that the draw is for. */
++    Rectangle scissor;
++    /** If not is_of_image, the rows of the tile that the registers have the coordinates of. */
++    u32 first_row = 0;
++    u32 end_row = 0;
++  };
++
++  enum class DrawAction {
++    kNormal,
++    /** Draw to the high targets, in GetMergedArea. */
++    kMerged,
++    /** Already drawn in the first tile. */
++    kSkip,
++  };
++  enum class CopyAction {
++    kNormal,
++    /** Copy the rows of the current tile, beginning at GetTileRow(), from the high targets. */
++    kFromMerged,
++    /** Copy for all tiles now, each with its own window and destination, from the high targets. */
++    kEveryTileFromMerged,
++    /** Already copied in the first tile. */
++    kSkip,
++  };
++
++  bool IsMerging() const { return merging_; }
++  /** Whether the merged pass has just begun, so the high targets need the initial contents. */
++  bool TakeMergeBegun() {
++    bool begun = merge_begun_;
++    merge_begun_ = false;
++    return begun;
++  }
++  const Clear& GetInitialContents() const { return initial_contents_; }
++  u32 GetImageHeight() const { return GetScissor(shape_.windows[shape_.tile_count - 1]).bottom; }
++  u32 GetTileCount() const { return shape_.tile_count; }
++  u32 GetTileRow() const { return GetTileRow(tile_); }
++  u32 GetTileRow(u32 tile) const { return GetScissor(shape_.windows[tile]).top; }
++  const Window& GetTileWindow(u32 tile) const { return tiles_[tile].window; }
++  u32 GetTileCopyDestBase(u32 tile) const { return tiles_[tile].copy_dest_base; }
++
++  /** Why the last pass was not mergeable, null if it was. For logging. */
++  const char* GetFailure() const { return failure_; }
++  u64 GetMergedPassCount() const { return merged_pass_count_; }
++  u64 GetFailedMergeCount() const { return failed_merge_count_; }
++  /** Why a merged pass turned out to be wrong the last time, null if never. */
++  const char* GetMergeFailure() const { return merge_failure_; }
++
++  void OnBinSelect(u64 bin_select) {
++    const u32 select = static_cast<u32>(bin_select);
++    const u32 tile = GetTileIndex(select & ~kFirstTileBit);
++    if (tile == kMaxTiles) {
++      End();
++      return;
++    }
++    if (select & kFirstTileBit) {
++      End();
++      if (tile == 0) {
++        Begin();
++      }
++      return;
++    }
++    if (!active_) {
++      return;
++    }
++    if (tile != tile_ + 1) {
++      Fail("tiles out of order");
++    }
++    tile_ = tile;
++  }
++
++  /** For registers set by a predicated packet, whether the predicate passes or not. */
++  void OnPredicatedRegister(u64 bin_mask, u32 index, u32 value) {
++    if (!active_ || tile_ != 0) {
++      return;
++    }
++    const u32 tile = GetTileIndex(static_cast<u32>(bin_mask));
++    if (tile == kMaxTiles) {
++      return;
++    }
++    if (index >= kWindowRegister && index < kWindowRegister + kWindowRegisterCount) {
++      tiles_[tile].window[index - kWindowRegister] = value;
++      tiles_[tile].window_registers_known |= 1u << (index - kWindowRegister);
++    } else if (index == kCopyDestBaseRegister) {
++      tiles_[tile].copy_dest_base = value;
++      tiles_[tile].copy_dest_known = true;
++    } else if (tile) {
++      OnRejectedPacket();
++    }
++  }
++
++  /** For state that is only for a later tile, that isn't known when drawing all of them. */
++  void OnRejectedPacket() {
++    if (active_ && tile_ == 0) {
++      Fail("unknown state for one tile");
++    }
++  }
++
++  /**
++   * For draws that the predicate rejects. The title clears in the middle of a pass with one draw
++   * for each tile, and all of them must be done at that point of the first tile.
++   *
++   * @return Whether to draw it now anyway.
++   */
++  bool OnRejectedDraw(u64 bin_mask, bool is_copy) {
++    // Copies only for a later tile are done when it is reached.
++    if (!active_ || tile_ != 0 || is_copy) {
++      return false;
++    }
++    const u32 tile = GetTileIndex(static_cast<u32>(bin_mask));
++    if (!shape_known_ || tile >= shape_.tile_count) {
++      Fail("unexpected draw for one tile");
++      return false;
++    }
++    ++own_draws_expected_[tile];
++    return merging_;
++  }
++
++  /**
++   * @param bin_mask All ones if the draw is not predicated.
++   * @param window Current values of the registers.
++   * @param allowed Whether the backend can and wants to merge a pass with this surface.
++   */
++  DrawAction OnDraw(u64 bin_mask, const Surface& surface, const Window& window, bool allowed) {
++    if (!active_) {
++      return DrawAction::kNormal;
++    }
++    const u32 mask = static_cast<u32>(bin_mask);
++    if (!shape_known_) {
++      DecideMerge(surface, allowed);
++    }
++    if (surface != shape_.surface) {
++      Fail("surface changed");
++    }
++    if (cleared_tiles_ & (1u << tile_)) {
++      Fail("draw after the final resolve");
++    }
++    if (tile_ == 0) {
++      if (!(mask & kTileBits)) {
++        // From OnRejectedDraw.
++        return DrawAction::kMerged;
++      }
++      if (IsForLaterTiles(mask)) {
++        ++shared_draws_[0];
++        if (window != tiles_[0].window) {
++          Fail("window set for all tiles at once");
++        }
++        if (!first_tile_cleared_) {
++          // The previous tile clears the others.
++          Fail("first tile not cleared");
++        }
++      } else {
++        first_tile_cleared_ = true;
++      }
++      return merging_ ? DrawAction::kMerged : DrawAction::kNormal;
++    }
++    if (mask & kTileBits) {
++      ++shared_draws_[tile_];
++    } else {
++      ++own_draws_[tile_];
++    }
++    return merging_ ? DrawAction::kSkip : DrawAction::kNormal;
++  }
++
++  /** @param window Current values of the registers. */
++  DrawArea GetMergedArea(u64 bin_mask, const Window& window) const {
++    const u32 mask = static_cast<u32>(bin_mask);
++    DrawArea area;
++    area.is_of_image = window == tiles_[0].window;
++    if (!area.is_of_image) {
++      const u32 tile = GetTileIndex(mask);
++      const Rectangle rows = GetScissor(shape_.windows[tile < shape_.tile_count ? tile : 0]);
++      area.first_row = rows.top;
++      area.end_row = rows.bottom;
++      return area;
++    }
++    for (u32 i = 0; i < shape_.tile_count; ++i) {
++      const Rectangle scissor = GetScissor(tiles_[i].window);
++      if (!(mask & (kTileBits << (2 * i))) || scissor.IsEmpty()) {
++        continue;
++      }
++      if (area.scissor.IsEmpty()) {
++        area.scissor = scissor;
++        continue;
++      }
++      area.scissor.left = std::min(area.scissor.left, scissor.left);
++      area.scissor.top = std::min(area.scissor.top, scissor.top);
++      area.scissor.right = std::max(area.scissor.right, scissor.right);
++      area.scissor.bottom = std::max(area.scissor.bottom, scissor.bottom);
++    }
++    return area;
++  }
++
++  CopyAction OnCopy(u64 bin_mask, const Surface& surface, const Window& window, u32 copy_dest_base,
++                    bool clears) {
++    if (!active_) {
++      return CopyAction::kNormal;
++    }
++    if (!shape_known_) {
++      // Nothing was drawn, there's nothing to merge.
++      DecideMerge(surface, false);
++    }
++    const u32 mask = static_cast<u32>(bin_mask);
++    if (surface != shape_.surface) {
++      Fail("surface changed");
++    }
++    if (cleared_tiles_ & (1u << tile_)) {
++      Fail("copy after the final resolve");
++    }
++    if (tile_ != 0) {
++      if (mask & kTileBits) {
++        ++shared_copies_[tile_];
++        return merging_ ? CopyAction::kSkip : CopyAction::kNormal;
++      }
++      return merging_ ? CopyAction::kFromMerged : CopyAction::kNormal;
++    }
++    if (!IsForLaterTiles(mask)) {
++      return merging_ ? CopyAction::kFromMerged : CopyAction::kNormal;
++    }
++    ++shared_copies_[0];
++    if (clears) {
++      Fail("clear in the middle of the tiles");
++    }
++    if (window != tiles_[0].window || copy_dest_base != tiles_[0].copy_dest_base) {
++      Fail("copy set for all tiles at once");
++    }
++    for (u32 i = 0; i < shape_.tile_count; ++i) {
++      if (!tiles_[i].copy_dest_known) {
++        Fail("copy destination of a tile not known");
++      }
++    }
++    return merging_ ? CopyAction::kEveryTileFromMerged : CopyAction::kNormal;
++  }
++
++  /** After every copy that wasn't skipped, once per tile if it was for every tile. */
++  void OnCopyDone(const ResolveResult& result) {
++    if (!active_) {
++      return;
++    }
++    if (!result.succeeded || !result.copied_directly) {
++      Fail("copy through the EDRAM buffer");
++    }
++    if (!result.clears_depth && !result.clears_color) {
++      return;
++    }
++    const Rectangle tile = GetScissor(shape_.windows[tile_]);
++    if (!result.clears_depth || !result.clears_color || result.rectangle.left != 0 ||
++        result.rectangle.top != 0 || result.rectangle.right < tile.right ||
++        result.rectangle.bottom < tile.bottom - tile.top) {
++      Fail("final resolve doesn't clear the whole tile");
++      return;
++    }
++    if (merging_ && result.clear != initial_contents_) {
++      Fail("clear values changed");
++    }
++    if (cleared_tiles_ && result.clear != clear_) {
++      Fail("clear values differ between tiles");
++    }
++    clear_ = result.clear;
++    cleared_tiles_ |= 1u << tile_;
++  }
++
++  /** For conditions that only the backend can check. */
++  void Fail(const char* reason) {
++    if (active_ && !failure_) {
++      failure_ = reason;
++    }
++  }
++
++  void End() {
++    if (!active_) {
++      return;
++    }
++    active_ = false;
++    if (!shape_known_) {
++      merging_ = false;
++      return;
++    }
++    active_ = true;
++    if (tile_ + 1 != shape_.tile_count || cleared_tiles_ != (1u << shape_.tile_count) - 1) {
++      Fail("tiles not finished");
++    }
++    for (u32 i = 1; i < shape_.tile_count; ++i) {
++      if (shared_draws_[i] != shared_draws_[0] || shared_copies_[i] != shared_copies_[0] ||
++          own_draws_[i] != own_draws_expected_[i]) {
++        Fail("tiles with different draws");
++      }
++    }
++    active_ = false;
++
++    Known* known = FindKnown(shape_);
++    if (!known) {
++      if (known_.size() >= kMaxKnown) {
++        known_.erase(known_.begin());
++      }
++      known_.emplace_back().shape = shape_;
++      known = &known_.back();
++    }
++    known->clear = clear_;
++    known->mergeable = failure_ == nullptr;
++    if (merging_) {
++      ++merged_pass_count_;
++      if (failure_) {
++        // The image was wrong once. Wait longer every time.
++        ++failed_merge_count_;
++        merge_failure_ = failure_;
++        known->wait = known->next_wait;
++        known->next_wait = std::min(known->next_wait * 4, u32{1} << 20);
++      }
++    } else if (known->wait) {
++      --known->wait;
++    }
++    merging_ = false;
++    merge_begun_ = false;
++  }
++
++ private:
++  static constexpr u32 kFirstTileBit = 0x80000000u;
++  static constexpr u32 kTileBits = 0b11;
++  static constexpr size_t kMaxKnown = 8;
++
++  struct Tile {
++    Window window = {};
++    u32 window_registers_known = 0;
++    u32 copy_dest_base = 0;
++    bool copy_dest_known = false;
++  };
++  struct Shape {
++    u32 tile_count = 0;
++    std::array<Window, kMaxTiles> windows = {};
++    Surface surface;
++    bool operator==(const Shape&) const = default;
++  };
++  struct Known {
++    Shape shape;
++    Clear clear;
++    bool mergeable = false;
++    u32 wait = 0;
++    u32 next_wait = 64;
++  };
++
++  /** Every tile has 2 bits. Returns kMaxTiles if the bits are not exactly those of one tile. */
++  static u32 GetTileIndex(u32 bits) {
++    for (u32 i = 0; i < kMaxTiles; ++i) {
++      if (bits == kTileBits << (2 * i)) {
++        return i;
++      }
++    }
++    return kMaxTiles;
++  }
++  static bool IsForLaterTiles(u32 mask) {
++    return (mask & ((u32{1} << (2 * kMaxTiles)) - 1) & ~kTileBits) != 0;
++  }
++  /** In pixels of the image, before the window offset. */
++  static Rectangle GetScissor(const Window& window) {
++    return {window[1] & 0x3FFF, (window[1] >> 16) & 0x3FFF, window[2] & 0x3FFF,
++            (window[2] >> 16) & 0x3FFF};
++  }
++
++  void Begin() {
++    active_ = true;
++    shape_known_ = false;
++    merging_ = false;
++    merge_begun_ = false;
++    tile_ = 0;
++    tiles_ = {};
++    shape_ = {};
++    shared_draws_ = {};
++    shared_copies_ = {};
++    own_draws_ = {};
++    own_draws_expected_ = {};
++    first_tile_cleared_ = false;
++    cleared_tiles_ = 0;
++    clear_ = {};
++    failure_ = nullptr;
++  }
++
++  void DecideMerge(const Surface& surface, bool allowed) {
++    shape_known_ = true;
++    shape_.surface = surface;
++    shape_.tile_count = 0;
++    while (shape_.tile_count < kMaxTiles &&
++           tiles_[shape_.tile_count].window_registers_known == 0b111) {
++      shape_.windows[shape_.tile_count] = tiles_[shape_.tile_count].window;
++      ++shape_.tile_count;
++    }
++    if (tile_ != 0 || shape_.tile_count < 2) {
++      shape_.tile_count = std::max(shape_.tile_count, u32{1});
++      Fail("tiles not known");
++      return;
++    }
++    u32 row = 0;
++    for (u32 i = 0; i < shape_.tile_count; ++i) {
++      const Window& window = shape_.windows[i];
++      const Rectangle scissor = GetScissor(window);
++      const u32 window_offset = ((0u - row) & 0x7FFF) << 16;
++      if (scissor.IsEmpty() || scissor.left != 0 || scissor.top != row ||
++          scissor.right != GetScissor(shape_.windows[0]).right ||
++          (window[0] & 0x7FFF7FFF) != window_offset || (window[1] & kFirstTileBit)) {
++        Fail("tiles are not rows of one image");
++        return;
++      }
++      row = scissor.bottom;
++    }
++    if (!allowed) {
++      return;
++    }
++    const Known* known = FindKnown(shape_);
++    if (known && known->mergeable && !known->wait) {
++      merging_ = true;
++      merge_begun_ = true;
++      initial_contents_ = known->clear;
++    }
++  }
++
++  Known* FindKnown(const Shape& shape) {
++    auto it = std::find_if(known_.begin(), known_.end(),
++                           [&shape](const Known& known) { return known.shape == shape; });
++    return it != known_.end() ? &*it : nullptr;
++  }
++
++  bool active_ = false;
++  bool shape_known_ = false;
++  bool merging_ = false;
++  bool merge_begun_ = false;
++  u32 tile_ = 0;
++  std::array<Tile, kMaxTiles> tiles_ = {};
++  Shape shape_;
++  std::array<u32, kMaxTiles> shared_draws_ = {};
++  std::array<u32, kMaxTiles> shared_copies_ = {};
++  /** Draws that are only for one tile, done in it, and seen in the first tile. */
++  std::array<u32, kMaxTiles> own_draws_ = {};
++  std::array<u32, kMaxTiles> own_draws_expected_ = {};
++  bool first_tile_cleared_ = false;
++  /** Those that the final resolve was done for. */
++  u32 cleared_tiles_ = 0;
++  Clear clear_;
++  Clear initial_contents_;
++  const char* failure_ = nullptr;
++  const char* merge_failure_ = nullptr;
++  std::vector<Known> known_;
++  u64 merged_pass_count_ = 0;
++  u64 failed_merge_count_ = 0;
++};
++
++}  // namespace rex::gpu
+diff --git a/src/gpu/xenos/xenos_settings.h b/src/gpu/xenos/xenos_settings.h
+index abb3a6ac..6c0bc267 100644
+--- a/src/gpu/xenos/xenos_settings.h
++++ b/src/gpu/xenos/xenos_settings.h
+@@ -108,6 +108,9 @@ class XenosSettings : public SettingOwner {
+               "Use full range for SNORM16 render targets");
+   REX_SETTING(bool, direct_host_resolve, true,
+               "Resolve from host render targets to shared memory when possible");
++  REX_SETTING(bool, merge_tiled_draws, true,
++              "Draw the image once, not once for each tile that fits in the EDRAM, when the title "
++              "uses predicated tiling (Direct3D 12)");
+   REX_SETTING(bool, texture_3d_to_2d, true, "Sample 3D textures as 2D textures");
+ 
+  protected:
