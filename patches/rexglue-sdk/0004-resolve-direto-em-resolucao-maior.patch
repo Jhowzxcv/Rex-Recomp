@@ -1,0 +1,1097 @@
+diff --git a/src/gpu/xenos/d3d12/render_target_cache.cpp b/src/gpu/xenos/d3d12/render_target_cache.cpp
+index 31eb603c..b9013d8a 100644
+--- a/src/gpu/xenos/d3d12/render_target_cache.cpp
++++ b/src/gpu/xenos/d3d12/render_target_cache.cpp
+@@ -70,9 +70,13 @@ namespace shaders {
+ #include "../shaders/bytecode/d3d12_5_1/resolve_full_8bpp_cs.h"
+ #include "../shaders/bytecode/d3d12_5_1/resolve_full_8bpp_scaled_cs.h"
+ #include "../shaders/bytecode/d3d12_5_1/resolve_host_color_1x_cs.h"
++#include "../shaders/bytecode/d3d12_5_1/resolve_host_color_1x_scaled_cs.h"
+ #include "../shaders/bytecode/d3d12_5_1/resolve_host_color_4x_cs.h"
++#include "../shaders/bytecode/d3d12_5_1/resolve_host_color_4x_scaled_cs.h"
+ #include "../shaders/bytecode/d3d12_5_1/resolve_host_depth_1x_cs.h"
++#include "../shaders/bytecode/d3d12_5_1/resolve_host_depth_1x_scaled_cs.h"
+ #include "../shaders/bytecode/d3d12_5_1/resolve_host_depth_4x_cs.h"
++#include "../shaders/bytecode/d3d12_5_1/resolve_host_depth_4x_scaled_cs.h"
+ }  // namespace shaders
+ 
+ const D3D12RenderTargetCache::ResolveCopyShaderCode
+@@ -782,49 +786,55 @@ bool D3D12RenderTargetCache::Initialize() {
+       }
+     }
+ 
+-    if (!draw_resolution_scaled) {
+-      D3D12_DESCRIPTOR_RANGE direct_resolve_ranges[kDirectResolveRootParameterCount] = {};
+-      D3D12_ROOT_PARAMETER direct_resolve_root_parameters[kDirectResolveRootParameterCount] = {};
+-      for (u32 i = 0; i < kDirectResolveRootParameterCount; ++i) {
+-        D3D12_ROOT_PARAMETER& root_parameter = direct_resolve_root_parameters[i];
+-        root_parameter.ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
+-        if (i == kDirectResolveRootParameterConstants) {
+-          root_parameter.ParameterType = D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS;
+-          root_parameter.Constants.Num32BitValues = sizeof(DirectResolveConstants) / sizeof(u32);
+-          continue;
+-        }
+-        D3D12_DESCRIPTOR_RANGE& range = direct_resolve_ranges[i];
+-        range.RangeType = i == kDirectResolveRootParameterDest ? D3D12_DESCRIPTOR_RANGE_TYPE_UAV
+-                                                               : D3D12_DESCRIPTOR_RANGE_TYPE_SRV;
+-        range.NumDescriptors = 1;
+-        range.BaseShaderRegister = i == kDirectResolveRootParameterStencil ? 1 : 0;
+-        root_parameter.ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
+-        root_parameter.DescriptorTable.NumDescriptorRanges = 1;
+-        root_parameter.DescriptorTable.pDescriptorRanges = &range;
++    D3D12_DESCRIPTOR_RANGE direct_resolve_ranges[kDirectResolveRootParameterCount] = {};
++    D3D12_ROOT_PARAMETER direct_resolve_root_parameters[kDirectResolveRootParameterCount] = {};
++    for (u32 i = 0; i < kDirectResolveRootParameterCount; ++i) {
++      D3D12_ROOT_PARAMETER& root_parameter = direct_resolve_root_parameters[i];
++      root_parameter.ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
++      if (i == kDirectResolveRootParameterConstants) {
++        root_parameter.ParameterType = D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS;
++        root_parameter.Constants.Num32BitValues = sizeof(DirectResolveConstants) / sizeof(u32);
++        continue;
+       }
+-      D3D12_ROOT_SIGNATURE_DESC direct_resolve_root_signature_desc = {};
+-      direct_resolve_root_signature_desc.NumParameters = kDirectResolveRootParameterCount;
+-      direct_resolve_root_signature_desc.pParameters = direct_resolve_root_parameters;
+-      direct_resolve_root_signature_ =
+-          gpu::d3d12::objects::CreateRootSignature(provider, direct_resolve_root_signature_desc);
+-      const std::pair<const void*, size_t> direct_resolve_shaders[2][2] = {
+-          {{shaders::kResolveHostColor1xCS, sizeof(shaders::kResolveHostColor1xCS)},
+-           {shaders::kResolveHostColor4xCS, sizeof(shaders::kResolveHostColor4xCS)}},
+-          {{shaders::kResolveHostDepth1xCS, sizeof(shaders::kResolveHostDepth1xCS)},
+-           {shaders::kResolveHostDepth4xCS, sizeof(shaders::kResolveHostDepth4xCS)}},
+-      };
+-      for (u32 i = 0; direct_resolve_root_signature_ && i < 4; ++i) {
+-        const auto& [shader, shader_size] = direct_resolve_shaders[i >> 1][i & 1];
+-        ID3D12PipelineState* pipeline = gpu::d3d12::objects::CreateComputePipeline(
+-            device, shader, shader_size, direct_resolve_root_signature_);
+-        if (pipeline) {
+-          pipeline->SetName(i >> 1 ? L"Direct Resolve Depth" : L"Direct Resolve Color");
+-        } else {
+-          // Not fatal, resolves go through the EDRAM buffer without the pipeline.
+-          REXGPU_ERROR("D3D12RenderTargetCache: Failed to create a direct resolve pipeline");
+-        }
+-        direct_resolve_pipelines_[i >> 1][i & 1] = pipeline;
++      D3D12_DESCRIPTOR_RANGE& range = direct_resolve_ranges[i];
++      range.RangeType = i == kDirectResolveRootParameterDest ? D3D12_DESCRIPTOR_RANGE_TYPE_UAV
++                                                             : D3D12_DESCRIPTOR_RANGE_TYPE_SRV;
++      range.NumDescriptors = 1;
++      range.BaseShaderRegister = i == kDirectResolveRootParameterStencil ? 1 : 0;
++      root_parameter.ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
++      root_parameter.DescriptorTable.NumDescriptorRanges = 1;
++      root_parameter.DescriptorTable.pDescriptorRanges = &range;
++    }
++    D3D12_ROOT_SIGNATURE_DESC direct_resolve_root_signature_desc = {};
++    direct_resolve_root_signature_desc.NumParameters = kDirectResolveRootParameterCount;
++    direct_resolve_root_signature_desc.pParameters = direct_resolve_root_parameters;
++    direct_resolve_root_signature_ =
++        gpu::d3d12::objects::CreateRootSignature(provider, direct_resolve_root_signature_desc);
++    const std::pair<const void*, size_t> direct_resolve_shaders[2][2][2] = {
++        {
++            {{shaders::kResolveHostColor1xCS, sizeof(shaders::kResolveHostColor1xCS)},
++             {shaders::kResolveHostColor4xCS, sizeof(shaders::kResolveHostColor4xCS)}},
++            {{shaders::kResolveHostDepth1xCS, sizeof(shaders::kResolveHostDepth1xCS)},
++             {shaders::kResolveHostDepth4xCS, sizeof(shaders::kResolveHostDepth4xCS)}},
++        },
++        {
++            {{shaders::kResolveHostColor1xScaledCS, sizeof(shaders::kResolveHostColor1xScaledCS)},
++             {shaders::kResolveHostColor4xScaledCS, sizeof(shaders::kResolveHostColor4xScaledCS)}},
++            {{shaders::kResolveHostDepth1xScaledCS, sizeof(shaders::kResolveHostDepth1xScaledCS)},
++             {shaders::kResolveHostDepth4xScaledCS, sizeof(shaders::kResolveHostDepth4xScaledCS)}},
++        },
++    };
++    for (u32 i = 0; direct_resolve_root_signature_ && i < 4; ++i) {
++      const auto& [shader, shader_size] = direct_resolve_shaders[draw_resolution_scaled][i >> 1][i & 1];
++      ID3D12PipelineState* pipeline = gpu::d3d12::objects::CreateComputePipeline(
++          device, shader, shader_size, direct_resolve_root_signature_);
++      if (pipeline) {
++        pipeline->SetName(i >> 1 ? L"Direct Resolve Depth" : L"Direct Resolve Color");
++      } else {
++        // Not fatal, resolves go through the EDRAM buffer without the pipeline.
++        REXGPU_ERROR("D3D12RenderTargetCache: Failed to create a direct resolve pipeline");
+       }
++      direct_resolve_pipelines_[i >> 1][i & 1] = pipeline;
+     }
+ 
+     // The FXC compiled dump shader is about 2 KB, so 1024 words (4 KB) leave headroom.
+@@ -1140,7 +1150,8 @@ bool D3D12RenderTargetCache::Resolve(IPhysicalMemory& memory, D3D12SharedMemory&
+       if (GetPath() == Path::kHostRenderTargets) {
+         if (command_processor_.GetXenosSettings().direct_host_resolve.Get()) {
+           direct_resolved =
+-              TryResolveCopyDirectly(resolve_info, copy_shader_constants, shared_memory);
++              TryResolveCopyDirectly(resolve_info, copy_shader_constants, shared_memory,
++                                     texture_cache);
+           if (direct_resolved) {
+             texture_cache.MarkRangeAsResolved(resolve_info.copy_dest_extent_start,
+                                               resolve_info.copy_dest_extent_length);
+@@ -4758,14 +4769,15 @@ ID3D12PipelineState* D3D12RenderTargetCache::GetOrCreateDumpPipeline(DumpPipelin
+ 
+ bool D3D12RenderTargetCache::TryResolveCopyDirectly(
+     const draw_state::ResolveRequest& resolve_info,
+-    const draw_state::ResolveCopyShaderConstants& copy_constants,
+-    D3D12SharedMemory& shared_memory) {
++    const draw_state::ResolveCopyShaderConstants& copy_constants, D3D12SharedMemory& shared_memory,
++    D3D12TextureCache& texture_cache) {
+   ++direct_resolve_attempt_count_;
+   const u32 is_depth = resolve_info.IsCopyingDepth();
+   const draw_state::ResolveEDRAMLayout& edram_info = copy_constants.dest_relative.edram_info;
+   const xenos::MSAASamples msaa_samples = edram_info.msaa_samples;
+   constexpr size_t kMaxDirectResolveParts = 4;
+-  if (IsDrawResolutionScaled() || resolve_info.copy_dest_info.copy_dest_array ||
++  const bool scaled = IsDrawResolutionScaled();
++  if (resolve_info.copy_dest_info.copy_dest_array ||
+       (msaa_samples != xenos::MSAASamples::k1X && msaa_samples != xenos::MSAASamples::k4X)) {
+     return false;
+   }
+@@ -4842,26 +4854,42 @@ bool D3D12RenderTargetCache::TryResolveCopyDirectly(
+     }
+   }
+ 
+-  if (!shared_memory.RequestRange(resolve_info.copy_dest_extent_start,
+-                                  resolve_info.copy_dest_extent_length)) {
++  if (scaled) {
++    // Commits from the extent start, while the bound buffer begins at the base.
++    if (!texture_cache.CommitScaledResolveMemory(resolve_info.copy_dest_extent_start,
++                                                 resolve_info.copy_dest_extent_length) ||
++        !texture_cache.UpdateScaledResolveRange(
++            resolve_info.copy_dest_base, resolve_info.copy_dest_extent_start -
++                                             resolve_info.copy_dest_base +
++                                             resolve_info.copy_dest_extent_length)) {
++      return false;
++    }
++  } else if (!shared_memory.RequestRange(resolve_info.copy_dest_extent_start,
++                                         resolve_info.copy_dest_extent_length)) {
+     return false;
+   }
++  const bool dest_descriptor_needed = scaled || !bindless_resources_used_;
+   const u32 descriptors_per_part = 1 + is_depth;
+   const u32 source_descriptor_count =
+       descriptors_per_part * static_cast<u32>(direct_resolve_parts_.size());
+   gpu::d3d12::objects::DescriptorCPUGPUHandlePair descriptors[2 * kMaxDirectResolveParts + 1];
+   if (!command_processor_.RequestOneUseSingleViewDescriptors(
+-          source_descriptor_count + static_cast<u32>(!bindless_resources_used_), descriptors)) {
++          source_descriptor_count + static_cast<u32>(dest_descriptor_needed), descriptors)) {
+     return false;
+   }
+   // 4 pixels per element.
+   constexpr u32 kDestBPELog2 = 4;
+   gpu::d3d12::objects::DescriptorCPUGPUHandlePair descriptor_dest;
+-  if (bindless_resources_used_) {
+-    descriptor_dest = command_processor_.GetSharedMemoryUintPow2BindlessUAVHandlePair(kDestBPELog2);
+-  } else {
++  if (dest_descriptor_needed) {
+     descriptor_dest = descriptors[source_descriptor_count];
+-    shared_memory.WriteUintPow2UAVDescriptor(descriptor_dest.first, kDestBPELog2);
++    if (scaled) {
++      texture_cache.CreateCurrentScaledResolveRangeUintPow2UAV(descriptor_dest.first,
++                                                               kDestBPELog2);
++    } else {
++      shared_memory.WriteUintPow2UAVDescriptor(descriptor_dest.first, kDestBPELog2);
++    }
++  } else {
++    descriptor_dest = command_processor_.GetSharedMemoryUintPow2BindlessUAVHandlePair(kDestBPELog2);
+   }
+ 
+   ID3D12Device* device = command_processor_.GetD3D12Provider().GetDevice();
+@@ -4880,7 +4908,11 @@ bool D3D12RenderTargetCache::TryResolveCopyDirectly(
+         render_target.SetResourceState(D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE),
+         D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+   }
+-  shared_memory.UseForWriting();
++  if (scaled) {
++    texture_cache.TransitionCurrentScaledResolveRange(D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
++  } else {
++    shared_memory.UseForWriting();
++  }
+   command_processor_.SubmitBarriers();
+ 
+   DeferredCommandList& command_list = command_processor_.GetDeferredCommandList();
+@@ -4888,19 +4920,22 @@ bool D3D12RenderTargetCache::TryResolveCopyDirectly(
+   command_list.D3DSetComputeRootDescriptorTable(kDirectResolveRootParameterDest,
+                                                 descriptor_dest.second);
+   const u32 msaa_4x = static_cast<u32>(msaa_samples == xenos::MSAASamples::k4X);
+-  const i32 tile_width = static_cast<i32>(xenos::kEDRAMTileWidthSamples >> msaa_4x);
+-  const i32 tile_height = static_cast<i32>(xenos::kEDRAMTileHeightSamples >> msaa_4x);
++  // In host pixels from here.
++  const u32 scale_x = GetDrawResolutionScaleX();
++  const u32 scale_y = GetDrawResolutionScaleY();
++  const i32 tile_width = static_cast<i32>((xenos::kEDRAMTileWidthSamples >> msaa_4x) * scale_x);
++  const i32 tile_height = static_cast<i32>((xenos::kEDRAMTileHeightSamples >> msaa_4x) * scale_y);
+   const draw_state::ResolveCoordinates& coordinates = resolve_info.coordinate_info;
+-  const i32 area_width = static_cast<i32>(coordinates.width_div_8 * 8);
+-  const i32 area_height = static_cast<i32>(resolve_info.height_div_8 * 8);
++  const i32 area_width = static_cast<i32>(coordinates.width_div_8 * 8 * scale_x);
++  const i32 area_height = static_cast<i32>(resolve_info.height_div_8 * 8 * scale_y);
+   for (size_t i = 0; i < direct_resolve_parts_.size(); ++i) {
+     const DirectResolvePart& part = direct_resolve_parts_[i];
+     const RenderTargetKey key = part.render_target->GetKey();
+     // The area may start in the middle of its first tile, and end in the middle of the last.
+     const i32 part_x = static_cast<i32>(part.column) * tile_width -
+-                       static_cast<i32>(coordinates.edram_offset_x_div_8 * 8);
++                       static_cast<i32>(coordinates.edram_offset_x_div_8 * 8 * scale_x);
+     const i32 part_y = static_cast<i32>(part.row) * tile_height -
+-                       static_cast<i32>(coordinates.edram_offset_y_div_8 * 8);
++                       static_cast<i32>(coordinates.edram_offset_y_div_8 * 8 * scale_y);
+     const i32 x0 = std::max(part_x, 0);
+     const i32 y0 = std::max(part_y, 0);
+     const i32 x1 = std::min(part_x + static_cast<i32>(part.columns) * tile_width, area_width);
+@@ -4930,7 +4965,11 @@ bool D3D12RenderTargetCache::TryResolveCopyDirectly(
+     command_list.D3DDispatch(static_cast<UINT>(x1 - x0 + 31) >> 5,
+                              static_cast<UINT>(y1 - y0 + 7) >> 3, 1);
+   }
+-  shared_memory.MarkUAVWritesCommitNeeded();
++  if (scaled) {
++    texture_cache.MarkCurrentScaledResolveRangeUAVWritesCommitNeeded();
++  } else {
++    shared_memory.MarkUAVWritesCommitNeeded();
++  }
+   return true;
+ }
+ 
+diff --git a/src/gpu/xenos/d3d12/render_target_cache.h b/src/gpu/xenos/d3d12/render_target_cache.h
+index 2e6b5f82..0981e092 100644
+--- a/src/gpu/xenos/d3d12/render_target_cache.h
++++ b/src/gpu/xenos/d3d12/render_target_cache.h
+@@ -579,7 +579,7 @@ class D3D12RenderTargetCache final : public RenderTargetCache {
+ 
+   struct DirectResolveConstants {
+     draw_state::ResolveCopyShaderConstants copy;
+-    /** Copied part of the resolve area, in pixels, X in the low half and Y in the high. */
++    /** Copied part of the resolve area, in host pixels, X in the low half and Y in the high. */
+     u32 part_origin;
+     u32 part_width;
+     /** Where the part starts in the render target, in the same units. */
+@@ -635,7 +635,7 @@ class D3D12RenderTargetCache final : public RenderTargetCache {
+    */
+   bool TryResolveCopyDirectly(const draw_state::ResolveRequest& resolve_info,
+                               const draw_state::ResolveCopyShaderConstants& copy_constants,
+-                              D3D12SharedMemory& shared_memory);
++                              D3D12SharedMemory& shared_memory, D3D12TextureCache& texture_cache);
+ 
+   /**
+    * Writes host render target contents within the rectangles from
+diff --git a/src/gpu/xenos/shaders/bytecode/d3d12_5_1/resolve_host_color_1x_scaled_cs.h b/src/gpu/xenos/shaders/bytecode/d3d12_5_1/resolve_host_color_1x_scaled_cs.h
+new file mode 100644
+index 00000000..053c9c5e
+--- /dev/null
++++ b/src/gpu/xenos/shaders/bytecode/d3d12_5_1/resolve_host_color_1x_scaled_cs.h
+@@ -0,0 +1,148 @@
++// Built from resolve_host.cs.hlsl, see the command line there.
++
++const BYTE kResolveHostColor1xScaledCS[] = {
++    68, 88, 66, 67, 98, 63, 254, 133, 23, 191, 58, 73, 28, 135, 75, 14, 119, 25, 1, 30, 1, 0, 0, 0,
++    48, 16, 0, 0, 3, 0, 0, 0, 44, 0, 0, 0, 60, 0, 0, 0, 76, 0, 0, 0, 73, 83, 71, 78, 8, 0, 0, 0, 0,
++    0, 0, 0, 8, 0, 0, 0, 79, 83, 71, 78, 8, 0, 0, 0, 0, 0, 0, 0, 8, 0, 0, 0, 83, 72, 69, 88, 220,
++    15, 0, 0, 81, 0, 5, 0, 247, 3, 0, 0, 106, 8, 0, 1, 89, 0, 0, 7, 70, 142, 48, 0, 0, 0, 0, 0, 0,
++    0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 88, 24, 0, 7, 70, 126, 48, 0, 0, 0, 0, 0, 0, 0, 0,
++    0, 0, 0, 0, 0, 85, 85, 0, 0, 0, 0, 0, 0, 156, 8, 0, 7, 70, 238, 49, 0, 0, 0, 0, 0, 0, 0, 0, 0,
++    0, 0, 0, 0, 68, 68, 0, 0, 0, 0, 0, 0, 95, 0, 0, 2, 50, 0, 2, 0, 104, 0, 0, 2, 8, 0, 0, 0, 155,
++    0, 0, 4, 8, 0, 0, 0, 8, 0, 0, 0, 1, 0, 0, 0, 41, 0, 0, 6, 34, 0, 16, 0, 0, 0, 0, 0, 10, 0, 2,
++    0, 1, 64, 0, 0, 2, 0, 0, 0, 80, 0, 0, 9, 18, 0, 16, 0, 0, 0, 0, 0, 26, 0, 16, 0, 0, 0, 0, 0,
++    42, 128, 48, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 31, 0, 4, 3, 10, 0, 16, 0, 0, 0, 0, 0, 62,
++    0, 0, 1, 21, 0, 0, 1, 1, 0, 0, 12, 50, 0, 16, 0, 1, 0, 0, 0, 118, 143, 48, 0, 0, 0, 0, 0, 0, 0,
++    0, 0, 1, 0, 0, 0, 2, 64, 0, 0, 255, 255, 0, 0, 255, 255, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 85, 0,
++    0, 12, 194, 0, 16, 0, 1, 0, 0, 0, 246, 135, 48, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 2, 64,
++    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 16, 0, 0, 0, 16, 0, 0, 0, 54, 0, 0, 4, 66, 0, 16, 0, 0, 0, 0, 0,
++    26, 0, 2, 0, 30, 0, 0, 7, 82, 0, 16, 0, 2, 0, 0, 0, 86, 6, 16, 0, 0, 0, 0, 0, 6, 2, 16, 0, 1,
++    0, 0, 0, 1, 0, 0, 12, 242, 0, 16, 0, 3, 0, 0, 0, 134, 142, 48, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
++    0, 0, 2, 64, 0, 0, 0, 0, 0, 32, 0, 0, 0, 1, 7, 0, 0, 0, 255, 3, 0, 0, 138, 0, 0, 17, 242, 0,
++    16, 0, 4, 0, 0, 0, 2, 64, 0, 0, 3, 0, 0, 0, 3, 0, 0, 0, 2, 0, 0, 0, 2, 0, 0, 0, 2, 64, 0, 0,
++    16, 0, 0, 0, 19, 0, 0, 0, 17, 0, 0, 0, 20, 0, 0, 0, 86, 133, 48, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
++    0, 0, 0, 55, 0, 0, 12, 146, 0, 16, 0, 0, 0, 0, 0, 6, 0, 16, 0, 3, 0, 0, 0, 166, 14, 16, 0, 4,
++    0, 0, 0, 2, 64, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 31, 0, 0, 3, 26, 0, 16,
++    0, 1, 0, 0, 0, 35, 0, 0, 14, 242, 0, 16, 0, 6, 0, 0, 0, 6, 0, 2, 0, 2, 64, 0, 0, 4, 0, 0, 0, 4,
++    0, 0, 0, 4, 0, 0, 0, 4, 0, 0, 0, 2, 64, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 2, 0, 0, 0, 3, 0, 0, 0,
++    83, 0, 0, 7, 114, 0, 16, 0, 6, 0, 0, 0, 6, 0, 16, 0, 0, 0, 0, 0, 70, 2, 16, 0, 6, 0, 0, 0, 30,
++    0, 0, 7, 242, 0, 16, 0, 6, 0, 0, 0, 6, 0, 16, 0, 2, 0, 0, 0, 70, 14, 16, 0, 6, 0, 0, 0, 30, 0,
++    0, 8, 242, 0, 16, 0, 5, 0, 0, 0, 86, 5, 16, 128, 65, 0, 0, 0, 0, 0, 0, 0, 54, 9, 16, 0, 6, 0,
++    0, 0, 54, 0, 0, 5, 50, 0, 16, 0, 2, 0, 0, 0, 102, 10, 16, 0, 5, 0, 0, 0, 54, 0, 0, 5, 50, 0,
++    16, 0, 5, 0, 0, 0, 198, 0, 16, 0, 5, 0, 0, 0, 18, 0, 0, 1, 30, 0, 0, 10, 242, 0, 16, 0, 5, 0,
++    0, 0, 6, 0, 16, 0, 2, 0, 0, 0, 2, 64, 0, 0, 3, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 2, 0, 0, 0, 54,
++    0, 0, 5, 50, 0, 16, 0, 2, 0, 0, 0, 102, 10, 16, 0, 5, 0, 0, 0, 54, 0, 0, 5, 50, 0, 16, 0, 5, 0,
++    0, 0, 198, 0, 16, 0, 5, 0, 0, 0, 21, 0, 0, 1, 31, 0, 0, 3, 58, 0, 16, 0, 1, 0, 0, 0, 83, 0, 0,
++    6, 18, 0, 16, 0, 0, 0, 0, 0, 58, 0, 16, 0, 0, 0, 0, 0, 26, 0, 2, 0, 30, 0, 0, 7, 18, 0, 16, 0,
++    0, 0, 0, 0, 10, 0, 16, 0, 0, 0, 0, 0, 26, 0, 2, 128, 65, 0, 0, 0, 30, 0, 0, 7, 66, 0, 16, 0, 2,
++    0, 0, 0, 10, 0, 16, 0, 0, 0, 0, 0, 42, 0, 16, 0, 2, 0, 0, 0, 21, 0, 0, 1, 54, 0, 0, 5, 130, 0,
++    16, 0, 2, 0, 0, 0, 1, 64, 0, 0, 0, 0, 0, 0, 45, 0, 0, 8, 242, 0, 16, 0, 6, 0, 0, 0, 150, 15,
++    16, 0, 2, 0, 0, 0, 70, 126, 32, 0, 0, 0, 0, 0, 0, 0, 0, 0, 50, 0, 0, 15, 242, 0, 16, 0, 6, 0,
++    0, 0, 70, 14, 16, 0, 6, 0, 0, 0, 2, 64, 0, 0, 0, 0, 127, 67, 0, 0, 127, 67, 0, 0, 127, 67, 0,
++    0, 127, 67, 2, 64, 0, 0, 0, 64, 0, 63, 0, 64, 0, 63, 0, 64, 0, 63, 0, 64, 0, 63, 28, 0, 0, 5,
++    242, 0, 16, 0, 6, 0, 0, 0, 38, 13, 16, 0, 6, 0, 0, 0, 31, 0, 4, 3, 26, 0, 16, 0, 3, 0, 0, 0,
++    54, 0, 0, 5, 18, 0, 16, 0, 0, 0, 0, 0, 10, 0, 16, 0, 6, 0, 0, 0, 54, 0, 0, 5, 18, 0, 16, 0, 6,
++    0, 0, 0, 26, 0, 16, 0, 6, 0, 0, 0, 18, 0, 0, 1, 54, 0, 0, 5, 18, 0, 16, 0, 0, 0, 0, 0, 26, 0,
++    16, 0, 6, 0, 0, 0, 21, 0, 0, 1, 41, 0, 0, 10, 82, 0, 16, 0, 1, 0, 0, 0, 166, 11, 16, 0, 6, 0,
++    0, 0, 2, 64, 0, 0, 8, 0, 0, 0, 0, 0, 0, 0, 24, 0, 0, 0, 0, 0, 0, 0, 60, 0, 0, 7, 18, 0, 16, 0,
++    0, 0, 0, 0, 10, 0, 16, 0, 0, 0, 0, 0, 10, 0, 16, 0, 1, 0, 0, 0, 41, 0, 0, 7, 130, 0, 16, 0, 0,
++    0, 0, 0, 10, 0, 16, 0, 6, 0, 0, 0, 1, 64, 0, 0, 16, 0, 0, 0, 60, 0, 0, 7, 18, 0, 16, 0, 0, 0,
++    0, 0, 58, 0, 16, 0, 0, 0, 0, 0, 10, 0, 16, 0, 0, 0, 0, 0, 60, 0, 0, 7, 18, 0, 16, 0, 6, 0, 0,
++    0, 42, 0, 16, 0, 1, 0, 0, 0, 10, 0, 16, 0, 0, 0, 0, 0, 45, 0, 0, 8, 242, 0, 16, 0, 7, 0, 0, 0,
++    134, 15, 16, 0, 2, 0, 0, 0, 70, 126, 32, 0, 0, 0, 0, 0, 0, 0, 0, 0, 50, 0, 0, 15, 242, 0, 16,
++    0, 7, 0, 0, 0, 70, 14, 16, 0, 7, 0, 0, 0, 2, 64, 0, 0, 0, 0, 127, 67, 0, 0, 127, 67, 0, 0, 127,
++    67, 0, 0, 127, 67, 2, 64, 0, 0, 0, 64, 0, 63, 0, 64, 0, 63, 0, 64, 0, 63, 0, 64, 0, 63, 28, 0,
++    0, 5, 242, 0, 16, 0, 7, 0, 0, 0, 38, 13, 16, 0, 7, 0, 0, 0, 31, 0, 4, 3, 26, 0, 16, 0, 3, 0, 0,
++    0, 54, 0, 0, 5, 18, 0, 16, 0, 0, 0, 0, 0, 10, 0, 16, 0, 7, 0, 0, 0, 54, 0, 0, 5, 18, 0, 16, 0,
++    7, 0, 0, 0, 26, 0, 16, 0, 7, 0, 0, 0, 18, 0, 0, 1, 54, 0, 0, 5, 18, 0, 16, 0, 0, 0, 0, 0, 26,
++    0, 16, 0, 7, 0, 0, 0, 21, 0, 0, 1, 41, 0, 0, 10, 82, 0, 16, 0, 1, 0, 0, 0, 166, 11, 16, 0, 7,
++    0, 0, 0, 2, 64, 0, 0, 8, 0, 0, 0, 0, 0, 0, 0, 24, 0, 0, 0, 0, 0, 0, 0, 60, 0, 0, 7, 18, 0, 16,
++    0, 0, 0, 0, 0, 10, 0, 16, 0, 0, 0, 0, 0, 10, 0, 16, 0, 1, 0, 0, 0, 41, 0, 0, 7, 130, 0, 16, 0,
++    0, 0, 0, 0, 10, 0, 16, 0, 7, 0, 0, 0, 1, 64, 0, 0, 16, 0, 0, 0, 60, 0, 0, 7, 18, 0, 16, 0, 0,
++    0, 0, 0, 58, 0, 16, 0, 0, 0, 0, 0, 10, 0, 16, 0, 0, 0, 0, 0, 60, 0, 0, 7, 34, 0, 16, 0, 6, 0,
++    0, 0, 42, 0, 16, 0, 1, 0, 0, 0, 10, 0, 16, 0, 0, 0, 0, 0, 54, 0, 0, 5, 194, 0, 16, 0, 5, 0, 0,
++    0, 166, 14, 16, 0, 2, 0, 0, 0, 45, 0, 0, 8, 242, 0, 16, 0, 2, 0, 0, 0, 150, 15, 16, 0, 5, 0, 0,
++    0, 70, 126, 32, 0, 0, 0, 0, 0, 0, 0, 0, 0, 50, 0, 0, 15, 242, 0, 16, 0, 2, 0, 0, 0, 70, 14, 16,
++    0, 2, 0, 0, 0, 2, 64, 0, 0, 0, 0, 127, 67, 0, 0, 127, 67, 0, 0, 127, 67, 0, 0, 127, 67, 2, 64,
++    0, 0, 0, 64, 0, 63, 0, 64, 0, 63, 0, 64, 0, 63, 0, 64, 0, 63, 28, 0, 0, 5, 242, 0, 16, 0, 2, 0,
++    0, 0, 38, 13, 16, 0, 2, 0, 0, 0, 31, 0, 4, 3, 26, 0, 16, 0, 3, 0, 0, 0, 54, 0, 0, 5, 18, 0, 16,
++    0, 0, 0, 0, 0, 10, 0, 16, 0, 2, 0, 0, 0, 54, 0, 0, 5, 18, 0, 16, 0, 2, 0, 0, 0, 26, 0, 16, 0,
++    2, 0, 0, 0, 18, 0, 0, 1, 54, 0, 0, 5, 18, 0, 16, 0, 0, 0, 0, 0, 26, 0, 16, 0, 2, 0, 0, 0, 21,
++    0, 0, 1, 41, 0, 0, 10, 82, 0, 16, 0, 1, 0, 0, 0, 166, 11, 16, 0, 2, 0, 0, 0, 2, 64, 0, 0, 8, 0,
++    0, 0, 0, 0, 0, 0, 24, 0, 0, 0, 0, 0, 0, 0, 60, 0, 0, 7, 18, 0, 16, 0, 0, 0, 0, 0, 10, 0, 16, 0,
++    0, 0, 0, 0, 10, 0, 16, 0, 1, 0, 0, 0, 41, 0, 0, 7, 130, 0, 16, 0, 0, 0, 0, 0, 10, 0, 16, 0, 2,
++    0, 0, 0, 1, 64, 0, 0, 16, 0, 0, 0, 60, 0, 0, 7, 18, 0, 16, 0, 0, 0, 0, 0, 58, 0, 16, 0, 0, 0,
++    0, 0, 10, 0, 16, 0, 0, 0, 0, 0, 60, 0, 0, 7, 66, 0, 16, 0, 6, 0, 0, 0, 42, 0, 16, 0, 1, 0, 0,
++    0, 10, 0, 16, 0, 0, 0, 0, 0, 45, 0, 0, 8, 242, 0, 16, 0, 2, 0, 0, 0, 134, 15, 16, 0, 5, 0, 0,
++    0, 70, 126, 32, 0, 0, 0, 0, 0, 0, 0, 0, 0, 50, 0, 0, 15, 242, 0, 16, 0, 2, 0, 0, 0, 70, 14, 16,
++    0, 2, 0, 0, 0, 2, 64, 0, 0, 0, 0, 127, 67, 0, 0, 127, 67, 0, 0, 127, 67, 0, 0, 127, 67, 2, 64,
++    0, 0, 0, 64, 0, 63, 0, 64, 0, 63, 0, 64, 0, 63, 0, 64, 0, 63, 28, 0, 0, 5, 242, 0, 16, 0, 2, 0,
++    0, 0, 38, 13, 16, 0, 2, 0, 0, 0, 31, 0, 4, 3, 26, 0, 16, 0, 3, 0, 0, 0, 54, 0, 0, 5, 18, 0, 16,
++    0, 0, 0, 0, 0, 10, 0, 16, 0, 2, 0, 0, 0, 54, 0, 0, 5, 18, 0, 16, 0, 2, 0, 0, 0, 26, 0, 16, 0,
++    2, 0, 0, 0, 18, 0, 0, 1, 54, 0, 0, 5, 18, 0, 16, 0, 0, 0, 0, 0, 26, 0, 16, 0, 2, 0, 0, 0, 21,
++    0, 0, 1, 41, 0, 0, 10, 82, 0, 16, 0, 1, 0, 0, 0, 166, 11, 16, 0, 2, 0, 0, 0, 2, 64, 0, 0, 8, 0,
++    0, 0, 0, 0, 0, 0, 24, 0, 0, 0, 0, 0, 0, 0, 60, 0, 0, 7, 18, 0, 16, 0, 0, 0, 0, 0, 10, 0, 16, 0,
++    0, 0, 0, 0, 10, 0, 16, 0, 1, 0, 0, 0, 41, 0, 0, 7, 130, 0, 16, 0, 0, 0, 0, 0, 10, 0, 16, 0, 2,
++    0, 0, 0, 1, 64, 0, 0, 16, 0, 0, 0, 60, 0, 0, 7, 18, 0, 16, 0, 0, 0, 0, 0, 58, 0, 16, 0, 0, 0,
++    0, 0, 10, 0, 16, 0, 0, 0, 0, 0, 60, 0, 0, 7, 130, 0, 16, 0, 6, 0, 0, 0, 42, 0, 16, 0, 1, 0, 0,
++    0, 10, 0, 16, 0, 0, 0, 0, 0, 32, 0, 0, 10, 114, 0, 16, 0, 2, 0, 0, 0, 166, 10, 16, 0, 3, 0, 0,
++    0, 2, 64, 0, 0, 1, 0, 0, 0, 2, 0, 0, 0, 3, 0, 0, 0, 0, 0, 0, 0, 60, 0, 0, 7, 146, 0, 16, 0, 0,
++    0, 0, 0, 86, 9, 16, 0, 2, 0, 0, 0, 6, 4, 16, 0, 2, 0, 0, 0, 31, 0, 4, 3, 10, 0, 16, 0, 0, 0, 0,
++    0, 41, 0, 0, 10, 242, 0, 16, 0, 2, 0, 0, 0, 70, 14, 16, 0, 6, 0, 0, 0, 2, 64, 0, 0, 8, 0, 0, 0,
++    8, 0, 0, 0, 8, 0, 0, 0, 8, 0, 0, 0, 1, 0, 0, 10, 242, 0, 16, 0, 2, 0, 0, 0, 70, 14, 16, 0, 2,
++    0, 0, 0, 2, 64, 0, 0, 0, 255, 0, 255, 0, 255, 0, 255, 0, 255, 0, 255, 0, 255, 0, 255, 85, 0, 0,
++    10, 242, 0, 16, 0, 5, 0, 0, 0, 70, 14, 16, 0, 6, 0, 0, 0, 2, 64, 0, 0, 8, 0, 0, 0, 8, 0, 0, 0,
++    8, 0, 0, 0, 8, 0, 0, 0, 1, 0, 0, 10, 242, 0, 16, 0, 5, 0, 0, 0, 70, 14, 16, 0, 5, 0, 0, 0, 2,
++    64, 0, 0, 255, 0, 255, 0, 255, 0, 255, 0, 255, 0, 255, 0, 255, 0, 255, 0, 30, 0, 0, 7, 242, 0,
++    16, 0, 6, 0, 0, 0, 70, 14, 16, 0, 2, 0, 0, 0, 70, 14, 16, 0, 5, 0, 0, 0, 21, 0, 0, 1, 31, 0, 4,
++    3, 58, 0, 16, 0, 0, 0, 0, 0, 85, 0, 0, 10, 242, 0, 16, 0, 2, 0, 0, 0, 70, 14, 16, 0, 6, 0, 0,
++    0, 2, 64, 0, 0, 16, 0, 0, 0, 16, 0, 0, 0, 16, 0, 0, 0, 16, 0, 0, 0, 140, 0, 0, 17, 242, 0, 16,
++    0, 6, 0, 0, 0, 2, 64, 0, 0, 16, 0, 0, 0, 16, 0, 0, 0, 16, 0, 0, 0, 16, 0, 0, 0, 2, 64, 0, 0,
++    16, 0, 0, 0, 16, 0, 0, 0, 16, 0, 0, 0, 16, 0, 0, 0, 70, 14, 16, 0, 6, 0, 0, 0, 70, 14, 16, 0,
++    2, 0, 0, 0, 21, 0, 0, 1, 30, 0, 0, 7, 50, 0, 16, 0, 0, 0, 0, 0, 150, 5, 16, 0, 0, 0, 0, 0, 214,
++    5, 16, 0, 1, 0, 0, 0, 85, 0, 0, 12, 194, 0, 16, 0, 0, 0, 0, 0, 246, 143, 48, 0, 0, 0, 0, 0, 0,
++    0, 0, 0, 0, 0, 0, 0, 2, 64, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 20, 0, 0, 0, 24, 0, 0, 0, 140, 0, 0,
++    20, 194, 0, 16, 0, 0, 0, 0, 0, 2, 64, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4, 0, 0, 0, 4, 0, 0, 0, 2,
++    64, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3, 0, 0, 0, 3, 0, 0, 0, 166, 14, 16, 0, 0, 0, 0, 0, 2, 64, 0,
++    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 35, 0, 0, 9, 98, 0, 16, 0, 0, 0, 0, 0, 166,
++    11, 16, 0, 0, 0, 0, 0, 6, 1, 16, 0, 4, 0, 0, 0, 6, 1, 16, 0, 0, 0, 0, 0, 85, 0, 0, 7, 18, 0,
++    16, 0, 0, 0, 0, 0, 26, 0, 16, 0, 0, 0, 0, 0, 1, 64, 0, 0, 2, 0, 0, 0, 78, 0, 0, 8, 114, 0, 16,
++    0, 1, 0, 0, 0, 0, 208, 0, 0, 134, 2, 16, 0, 0, 0, 0, 0, 70, 1, 16, 0, 4, 0, 0, 0, 35, 0, 0, 10,
++    50, 0, 16, 0, 0, 0, 0, 0, 134, 0, 16, 128, 65, 0, 0, 0, 1, 0, 0, 0, 70, 0, 16, 0, 4, 0, 0, 0,
++    134, 0, 16, 0, 0, 0, 0, 0, 138, 0, 0, 15, 194, 0, 16, 0, 0, 0, 0, 0, 2, 64, 0, 0, 0, 0, 0, 0,
++    0, 0, 0, 0, 27, 0, 0, 0, 29, 0, 0, 0, 2, 64, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3, 0, 0, 0, 1, 0, 0,
++    0, 6, 0, 16, 0, 1, 0, 0, 0, 85, 0, 0, 10, 50, 0, 16, 0, 2, 0, 0, 0, 166, 10, 16, 0, 1, 0, 0, 0,
++    2, 64, 0, 0, 5, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 35, 0, 0, 9, 66, 0, 16, 0, 0, 0,
++    0, 0, 10, 0, 16, 0, 2, 0, 0, 0, 58, 0, 16, 0, 3, 0, 0, 0, 42, 0, 16, 0, 0, 0, 0, 0, 41, 0, 0,
++    10, 178, 0, 16, 0, 1, 0, 0, 0, 70, 8, 16, 0, 1, 0, 0, 0, 2, 64, 0, 0, 2, 0, 0, 0, 5, 0, 0, 0,
++    0, 0, 0, 0, 7, 0, 0, 0, 1, 0, 0, 10, 162, 0, 16, 0, 1, 0, 0, 0, 86, 13, 16, 0, 1, 0, 0, 0, 2,
++    64, 0, 0, 0, 0, 0, 0, 192, 1, 0, 0, 0, 0, 0, 0, 0, 8, 0, 0, 140, 0, 0, 11, 18, 0, 16, 0, 2, 0,
++    0, 0, 1, 64, 0, 0, 3, 0, 0, 0, 1, 64, 0, 0, 3, 0, 0, 0, 10, 0, 16, 0, 1, 0, 0, 0, 26, 0, 16, 0,
++    1, 0, 0, 0, 140, 0, 0, 11, 18, 0, 16, 0, 2, 0, 0, 0, 1, 64, 0, 0, 23, 0, 0, 0, 1, 64, 0, 0, 9,
++    0, 0, 0, 42, 0, 16, 0, 0, 0, 0, 0, 10, 0, 16, 0, 2, 0, 0, 0, 140, 0, 0, 11, 66, 0, 16, 0, 1, 0,
++    0, 0, 1, 64, 0, 0, 1, 0, 0, 0, 1, 64, 0, 0, 4, 0, 0, 0, 42, 0, 16, 0, 1, 0, 0, 0, 1, 64, 0, 0,
++    0, 0, 0, 0, 30, 0, 0, 7, 18, 0, 16, 0, 2, 0, 0, 0, 10, 0, 16, 0, 2, 0, 0, 0, 42, 0, 16, 0, 1,
++    0, 0, 0, 41, 0, 0, 10, 194, 0, 16, 0, 2, 0, 0, 0, 86, 5, 16, 0, 1, 0, 0, 0, 2, 64, 0, 0, 0, 0,
++    0, 0, 0, 0, 0, 0, 3, 0, 0, 0, 2, 0, 0, 0, 140, 0, 0, 17, 50, 0, 16, 0, 1, 0, 0, 0, 2, 64, 0, 0,
++    3, 0, 0, 0, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 64, 0, 0, 6, 0, 0, 0, 5, 0, 0, 0, 0, 0, 0,
++    0, 0, 0, 0, 0, 6, 0, 16, 0, 1, 0, 0, 0, 230, 10, 16, 0, 2, 0, 0, 0, 140, 0, 0, 17, 50, 0, 16,
++    0, 1, 0, 0, 0, 2, 64, 0, 0, 23, 0, 0, 0, 23, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 64, 0, 0, 12,
++    0, 0, 0, 11, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 166, 10, 16, 0, 0, 0, 0, 0, 70, 0, 16, 0, 1, 0,
++    0, 0, 35, 0, 0, 12, 50, 0, 16, 0, 1, 0, 0, 0, 166, 10, 16, 0, 1, 0, 0, 0, 2, 64, 0, 0, 8, 0, 0,
++    0, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 70, 0, 16, 0, 1, 0, 0, 0, 140, 0, 0, 11, 66, 0, 16, 0,
++    0, 0, 0, 0, 1, 64, 0, 0, 12, 0, 0, 0, 1, 64, 0, 0, 0, 0, 0, 0, 58, 0, 16, 0, 1, 0, 0, 0, 10, 0,
++    16, 0, 1, 0, 0, 0, 1, 0, 0, 7, 18, 0, 16, 0, 1, 0, 0, 0, 26, 0, 16, 0, 1, 0, 0, 0, 1, 64, 0, 0,
++    0, 7, 0, 0, 30, 0, 0, 7, 66, 0, 16, 0, 0, 0, 0, 0, 42, 0, 16, 0, 0, 0, 0, 0, 10, 0, 16, 0, 1,
++    0, 0, 0, 1, 0, 0, 7, 18, 0, 16, 0, 1, 0, 0, 0, 26, 0, 16, 0, 2, 0, 0, 0, 1, 64, 0, 0, 2, 0, 0,
++    0, 30, 0, 0, 7, 130, 0, 16, 0, 0, 0, 0, 0, 58, 0, 16, 0, 0, 0, 0, 0, 10, 0, 16, 0, 1, 0, 0, 0,
++    140, 0, 0, 11, 130, 0, 16, 0, 0, 0, 0, 0, 1, 64, 0, 0, 2, 0, 0, 0, 1, 64, 0, 0, 6, 0, 0, 0, 58,
++    0, 16, 0, 0, 0, 0, 0, 1, 64, 0, 0, 0, 0, 0, 0, 30, 0, 0, 7, 66, 0, 16, 0, 0, 0, 0, 0, 42, 0,
++    16, 0, 0, 0, 0, 0, 58, 0, 16, 0, 0, 0, 0, 0, 140, 0, 0, 11, 66, 0, 16, 0, 0, 0, 0, 0, 1, 64, 0,
++    0, 6, 0, 0, 0, 1, 64, 0, 0, 0, 0, 0, 0, 10, 0, 16, 0, 2, 0, 0, 0, 42, 0, 16, 0, 0, 0, 0, 0, 85,
++    0, 0, 7, 66, 0, 16, 0, 0, 0, 0, 0, 42, 0, 16, 0, 0, 0, 0, 0, 1, 64, 0, 0, 4, 0, 0, 0, 38, 0, 0,
++    8, 0, 208, 0, 0, 130, 0, 16, 0, 0, 0, 0, 0, 26, 0, 16, 0, 4, 0, 0, 0, 10, 0, 16, 0, 4, 0, 0, 0,
++    38, 0, 0, 8, 0, 208, 0, 0, 18, 0, 16, 0, 0, 0, 0, 0, 26, 0, 16, 0, 4, 0, 0, 0, 10, 0, 16, 0, 0,
++    0, 0, 0, 35, 0, 0, 9, 18, 0, 16, 0, 0, 0, 0, 0, 42, 0, 16, 0, 0, 0, 0, 0, 58, 0, 16, 0, 0, 0,
++    0, 0, 10, 0, 16, 0, 0, 0, 0, 0, 30, 0, 0, 7, 18, 0, 16, 0, 0, 0, 0, 0, 26, 0, 16, 0, 0, 0, 0,
++    0, 10, 0, 16, 0, 0, 0, 0, 0, 164, 0, 0, 8, 242, 224, 33, 0, 0, 0, 0, 0, 0, 0, 0, 0, 6, 0, 16,
++    0, 0, 0, 0, 0, 70, 14, 16, 0, 6, 0, 0, 0, 62, 0, 0, 1,
++};
+diff --git a/src/gpu/xenos/shaders/bytecode/d3d12_5_1/resolve_host_color_4x_scaled_cs.h b/src/gpu/xenos/shaders/bytecode/d3d12_5_1/resolve_host_color_4x_scaled_cs.h
+new file mode 100644
+index 00000000..bc9c209a
+--- /dev/null
++++ b/src/gpu/xenos/shaders/bytecode/d3d12_5_1/resolve_host_color_4x_scaled_cs.h
+@@ -0,0 +1,278 @@
++// Built from resolve_host.cs.hlsl, see the command line there.
++
++const BYTE kResolveHostColor4xScaledCS[] = {
++    68, 88, 66, 67, 239, 81, 232, 123, 35, 146, 239, 23, 92, 168, 121, 189, 200, 147, 158, 28, 1,
++    0, 0, 0, 196, 30, 0, 0, 3, 0, 0, 0, 44, 0, 0, 0, 60, 0, 0, 0, 76, 0, 0, 0, 73, 83, 71, 78, 8,
++    0, 0, 0, 0, 0, 0, 0, 8, 0, 0, 0, 79, 83, 71, 78, 8, 0, 0, 0, 0, 0, 0, 0, 8, 0, 0, 0, 83, 72,
++    69, 88, 112, 30, 0, 0, 81, 0, 5, 0, 156, 7, 0, 0, 106, 8, 0, 1, 89, 0, 0, 7, 70, 142, 48, 0, 0,
++    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 88, 32, 0, 7, 70, 126, 48, 0, 0, 0, 0,
++    0, 0, 0, 0, 0, 0, 0, 0, 0, 85, 85, 0, 0, 0, 0, 0, 0, 156, 8, 0, 7, 70, 238, 49, 0, 0, 0, 0, 0,
++    0, 0, 0, 0, 0, 0, 0, 0, 68, 68, 0, 0, 0, 0, 0, 0, 95, 0, 0, 2, 50, 0, 2, 0, 104, 0, 0, 2, 11,
++    0, 0, 0, 155, 0, 0, 4, 8, 0, 0, 0, 8, 0, 0, 0, 1, 0, 0, 0, 41, 0, 0, 6, 34, 0, 16, 0, 0, 0, 0,
++    0, 10, 0, 2, 0, 1, 64, 0, 0, 2, 0, 0, 0, 80, 0, 0, 9, 18, 0, 16, 0, 0, 0, 0, 0, 26, 0, 16, 0,
++    0, 0, 0, 0, 42, 128, 48, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 31, 0, 4, 3, 10, 0, 16, 0, 0,
++    0, 0, 0, 62, 0, 0, 1, 21, 0, 0, 1, 1, 0, 0, 12, 50, 0, 16, 0, 1, 0, 0, 0, 118, 143, 48, 0, 0,
++    0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 2, 64, 0, 0, 255, 255, 0, 0, 255, 255, 0, 0, 0, 0, 0, 0, 0, 0,
++    0, 0, 85, 0, 0, 12, 194, 0, 16, 0, 1, 0, 0, 0, 246, 135, 48, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0,
++    0, 0, 2, 64, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 16, 0, 0, 0, 16, 0, 0, 0, 54, 0, 0, 4, 66, 0, 16, 0,
++    0, 0, 0, 0, 26, 0, 2, 0, 30, 0, 0, 7, 146, 0, 16, 0, 2, 0, 0, 0, 86, 9, 16, 0, 0, 0, 0, 0, 6,
++    8, 16, 0, 1, 0, 0, 0, 1, 0, 0, 12, 242, 0, 16, 0, 3, 0, 0, 0, 134, 142, 48, 0, 0, 0, 0, 0, 0,
++    0, 0, 0, 0, 0, 0, 0, 2, 64, 0, 0, 0, 0, 0, 32, 0, 0, 0, 1, 7, 0, 0, 0, 255, 3, 0, 0, 138, 0, 0,
++    17, 242, 0, 16, 0, 4, 0, 0, 0, 2, 64, 0, 0, 3, 0, 0, 0, 3, 0, 0, 0, 2, 0, 0, 0, 2, 0, 0, 0, 2,
++    64, 0, 0, 16, 0, 0, 0, 19, 0, 0, 0, 17, 0, 0, 0, 20, 0, 0, 0, 86, 133, 48, 0, 0, 0, 0, 0, 0, 0,
++    0, 0, 0, 0, 0, 0, 55, 0, 0, 12, 146, 0, 16, 0, 0, 0, 0, 0, 6, 0, 16, 0, 3, 0, 0, 0, 166, 14,
++    16, 0, 4, 0, 0, 0, 2, 64, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 31, 0, 0, 3,
++    26, 0, 16, 0, 1, 0, 0, 0, 35, 0, 0, 14, 242, 0, 16, 0, 6, 0, 0, 0, 6, 0, 2, 0, 2, 64, 0, 0, 4,
++    0, 0, 0, 4, 0, 0, 0, 4, 0, 0, 0, 4, 0, 0, 0, 2, 64, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 2, 0, 0, 0,
++    3, 0, 0, 0, 83, 0, 0, 7, 114, 0, 16, 0, 6, 0, 0, 0, 6, 0, 16, 0, 0, 0, 0, 0, 70, 2, 16, 0, 6,
++    0, 0, 0, 30, 0, 0, 7, 242, 0, 16, 0, 6, 0, 0, 0, 6, 0, 16, 0, 2, 0, 0, 0, 70, 14, 16, 0, 6, 0,
++    0, 0, 30, 0, 0, 8, 242, 0, 16, 0, 5, 0, 0, 0, 86, 5, 16, 128, 65, 0, 0, 0, 0, 0, 0, 0, 118, 8,
++    16, 0, 6, 0, 0, 0, 54, 0, 0, 5, 114, 0, 16, 0, 2, 0, 0, 0, 118, 14, 16, 0, 5, 0, 0, 0, 18, 0,
++    0, 1, 30, 0, 0, 10, 242, 0, 16, 0, 5, 0, 0, 0, 6, 0, 16, 0, 2, 0, 0, 0, 2, 64, 0, 0, 3, 0, 0,
++    0, 1, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 54, 0, 0, 5, 114, 0, 16, 0, 2, 0, 0, 0, 118, 14, 16, 0,
++    5, 0, 0, 0, 21, 0, 0, 1, 31, 0, 0, 3, 58, 0, 16, 0, 1, 0, 0, 0, 83, 0, 0, 6, 18, 0, 16, 0, 0,
++    0, 0, 0, 58, 0, 16, 0, 0, 0, 0, 0, 26, 0, 2, 0, 30, 0, 0, 7, 18, 0, 16, 0, 0, 0, 0, 0, 10, 0,
++    16, 0, 0, 0, 0, 0, 26, 0, 2, 128, 65, 0, 0, 0, 30, 0, 0, 7, 130, 0, 16, 0, 2, 0, 0, 0, 10, 0,
++    16, 0, 0, 0, 0, 0, 58, 0, 16, 0, 2, 0, 0, 0, 21, 0, 0, 1, 138, 0, 0, 17, 146, 0, 16, 0, 0, 0,
++    0, 0, 2, 64, 0, 0, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 2, 64, 0, 0, 28, 0, 0, 0, 0,
++    0, 0, 0, 0, 0, 0, 0, 10, 0, 0, 0, 246, 131, 48, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 31, 0,
++    0, 3, 58, 0, 16, 0, 0, 0, 0, 0, 140, 0, 0, 11, 18, 0, 16, 0, 1, 0, 0, 0, 1, 64, 0, 0, 1, 0, 0,
++    0, 1, 64, 0, 0, 1, 0, 0, 0, 42, 0, 16, 0, 2, 0, 0, 0, 1, 64, 0, 0, 0, 0, 0, 0, 140, 0, 0, 11,
++    18, 0, 16, 0, 1, 0, 0, 0, 1, 64, 0, 0, 1, 0, 0, 0, 1, 64, 0, 0, 0, 0, 0, 0, 58, 0, 16, 0, 2, 0,
++    0, 0, 10, 0, 16, 0, 1, 0, 0, 0, 85, 0, 0, 10, 50, 0, 16, 0, 6, 0, 0, 0, 230, 10, 16, 0, 2, 0,
++    0, 0, 2, 64, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 18, 0, 0, 1, 54, 0, 0, 5,
++    50, 0, 16, 0, 6, 0, 0, 0, 230, 10, 16, 0, 2, 0, 0, 0, 54, 0, 0, 5, 18, 0, 16, 0, 1, 0, 0, 0,
++    10, 0, 16, 0, 0, 0, 0, 0, 21, 0, 0, 1, 80, 0, 0, 7, 66, 0, 16, 0, 1, 0, 0, 0, 10, 0, 16, 0, 1,
++    0, 0, 0, 1, 64, 0, 0, 6, 0, 0, 0, 31, 0, 4, 3, 42, 0, 16, 0, 1, 0, 0, 0, 54, 0, 0, 5, 66, 0,
++    16, 0, 6, 0, 0, 0, 1, 64, 0, 0, 0, 0, 0, 0, 46, 0, 0, 10, 242, 0, 16, 0, 7, 0, 0, 0, 70, 10,
++    16, 0, 6, 0, 0, 0, 70, 126, 32, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 64, 0, 0, 0, 0, 0, 0, 46, 0, 0,
++    10, 242, 0, 16, 0, 8, 0, 0, 0, 70, 10, 16, 0, 6, 0, 0, 0, 70, 126, 32, 0, 0, 0, 0, 0, 0, 0, 0,
++    0, 1, 64, 0, 0, 1, 0, 0, 0, 0, 0, 0, 7, 242, 0, 16, 0, 7, 0, 0, 0, 70, 14, 16, 0, 7, 0, 0, 0,
++    70, 14, 16, 0, 8, 0, 0, 0, 46, 0, 0, 10, 242, 0, 16, 0, 8, 0, 0, 0, 70, 10, 16, 0, 6, 0, 0, 0,
++    70, 126, 32, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 64, 0, 0, 2, 0, 0, 0, 0, 0, 0, 7, 242, 0, 16, 0, 7,
++    0, 0, 0, 70, 14, 16, 0, 7, 0, 0, 0, 70, 14, 16, 0, 8, 0, 0, 0, 46, 0, 0, 10, 242, 0, 16, 0, 8,
++    0, 0, 0, 70, 10, 16, 0, 6, 0, 0, 0, 70, 126, 32, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 64, 0, 0, 3, 0,
++    0, 0, 0, 0, 0, 7, 242, 0, 16, 0, 7, 0, 0, 0, 70, 14, 16, 0, 7, 0, 0, 0, 70, 14, 16, 0, 8, 0, 0,
++    0, 56, 0, 0, 10, 242, 0, 16, 0, 7, 0, 0, 0, 70, 14, 16, 0, 7, 0, 0, 0, 2, 64, 0, 0, 0, 0, 128,
++    62, 0, 0, 128, 62, 0, 0, 128, 62, 0, 0, 128, 62, 18, 0, 0, 1, 80, 0, 0, 7, 66, 0, 16, 0, 1, 0,
++    0, 0, 10, 0, 16, 0, 1, 0, 0, 0, 1, 64, 0, 0, 4, 0, 0, 0, 31, 0, 4, 3, 42, 0, 16, 0, 1, 0, 0, 0,
++    30, 0, 0, 10, 194, 0, 16, 0, 4, 0, 0, 0, 6, 0, 16, 0, 1, 0, 0, 0, 2, 64, 0, 0, 0, 0, 0, 0, 0,
++    0, 0, 0, 252, 255, 255, 255, 254, 255, 255, 255, 54, 0, 0, 5, 130, 0, 16, 0, 6, 0, 0, 0, 1, 64,
++    0, 0, 0, 0, 0, 0, 46, 0, 0, 10, 242, 0, 16, 0, 8, 0, 0, 0, 70, 15, 16, 0, 6, 0, 0, 0, 70, 126,
++    32, 0, 0, 0, 0, 0, 0, 0, 0, 0, 42, 0, 16, 0, 4, 0, 0, 0, 46, 0, 0, 10, 242, 0, 16, 0, 9, 0, 0,
++    0, 70, 15, 16, 0, 6, 0, 0, 0, 70, 126, 32, 0, 0, 0, 0, 0, 0, 0, 0, 0, 58, 0, 16, 0, 4, 0, 0, 0,
++    0, 0, 0, 7, 242, 0, 16, 0, 8, 0, 0, 0, 70, 14, 16, 0, 8, 0, 0, 0, 70, 14, 16, 0, 9, 0, 0, 0,
++    56, 0, 0, 10, 242, 0, 16, 0, 7, 0, 0, 0, 70, 14, 16, 0, 8, 0, 0, 0, 2, 64, 0, 0, 0, 0, 0, 63,
++    0, 0, 0, 63, 0, 0, 0, 63, 0, 0, 0, 63, 18, 0, 0, 1, 85, 0, 0, 7, 66, 0, 16, 0, 1, 0, 0, 0, 10,
++    0, 16, 0, 1, 0, 0, 0, 1, 64, 0, 0, 1, 0, 0, 0, 140, 0, 0, 11, 18, 0, 16, 0, 1, 0, 0, 0, 1, 64,
++    0, 0, 1, 0, 0, 0, 1, 64, 0, 0, 1, 0, 0, 0, 10, 0, 16, 0, 1, 0, 0, 0, 1, 64, 0, 0, 0, 0, 0, 0,
++    30, 0, 0, 7, 18, 0, 16, 0, 1, 0, 0, 0, 10, 0, 16, 0, 1, 0, 0, 0, 42, 0, 16, 0, 1, 0, 0, 0, 54,
++    0, 0, 8, 194, 0, 16, 0, 6, 0, 0, 0, 2, 64, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
++    0, 46, 0, 0, 10, 242, 0, 16, 0, 7, 0, 0, 0, 70, 14, 16, 0, 6, 0, 0, 0, 70, 126, 32, 0, 0, 0, 0,
++    0, 0, 0, 0, 0, 10, 0, 16, 0, 1, 0, 0, 0, 21, 0, 0, 1, 21, 0, 0, 1, 50, 0, 0, 15, 242, 0, 16, 0,
++    6, 0, 0, 0, 70, 14, 16, 0, 7, 0, 0, 0, 2, 64, 0, 0, 0, 0, 127, 67, 0, 0, 127, 67, 0, 0, 127,
++    67, 0, 0, 127, 67, 2, 64, 0, 0, 0, 64, 0, 63, 0, 64, 0, 63, 0, 64, 0, 63, 0, 64, 0, 63, 28, 0,
++    0, 5, 242, 0, 16, 0, 6, 0, 0, 0, 38, 13, 16, 0, 6, 0, 0, 0, 31, 0, 4, 3, 26, 0, 16, 0, 3, 0, 0,
++    0, 54, 0, 0, 5, 18, 0, 16, 0, 1, 0, 0, 0, 10, 0, 16, 0, 6, 0, 0, 0, 54, 0, 0, 5, 18, 0, 16, 0,
++    6, 0, 0, 0, 26, 0, 16, 0, 6, 0, 0, 0, 18, 0, 0, 1, 54, 0, 0, 5, 18, 0, 16, 0, 1, 0, 0, 0, 26,
++    0, 16, 0, 6, 0, 0, 0, 21, 0, 0, 1, 41, 0, 0, 10, 194, 0, 16, 0, 4, 0, 0, 0, 166, 14, 16, 0, 6,
++    0, 0, 0, 2, 64, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 8, 0, 0, 0, 24, 0, 0, 0, 60, 0, 0, 7, 18, 0, 16,
++    0, 1, 0, 0, 0, 10, 0, 16, 0, 1, 0, 0, 0, 42, 0, 16, 0, 4, 0, 0, 0, 41, 0, 0, 7, 66, 0, 16, 0,
++    1, 0, 0, 0, 10, 0, 16, 0, 6, 0, 0, 0, 1, 64, 0, 0, 16, 0, 0, 0, 60, 0, 0, 7, 18, 0, 16, 0, 1,
++    0, 0, 0, 42, 0, 16, 0, 1, 0, 0, 0, 10, 0, 16, 0, 1, 0, 0, 0, 60, 0, 0, 7, 18, 0, 16, 0, 6, 0,
++    0, 0, 58, 0, 16, 0, 4, 0, 0, 0, 10, 0, 16, 0, 1, 0, 0, 0, 31, 0, 0, 3, 58, 0, 16, 0, 0, 0, 0,
++    0, 140, 0, 0, 11, 18, 0, 16, 0, 1, 0, 0, 0, 1, 64, 0, 0, 1, 0, 0, 0, 1, 64, 0, 0, 1, 0, 0, 0,
++    26, 0, 16, 0, 2, 0, 0, 0, 1, 64, 0, 0, 0, 0, 0, 0, 140, 0, 0, 11, 18, 0, 16, 0, 1, 0, 0, 0, 1,
++    64, 0, 0, 1, 0, 0, 0, 1, 64, 0, 0, 0, 0, 0, 0, 58, 0, 16, 0, 2, 0, 0, 0, 10, 0, 16, 0, 1, 0, 0,
++    0, 85, 0, 0, 10, 50, 0, 16, 0, 7, 0, 0, 0, 214, 5, 16, 0, 2, 0, 0, 0, 2, 64, 0, 0, 1, 0, 0, 0,
++    1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 18, 0, 0, 1, 54, 0, 0, 5, 50, 0, 16, 0, 7, 0, 0, 0, 214, 5,
++    16, 0, 2, 0, 0, 0, 54, 0, 0, 5, 18, 0, 16, 0, 1, 0, 0, 0, 10, 0, 16, 0, 0, 0, 0, 0, 21, 0, 0,
++    1, 80, 0, 0, 7, 66, 0, 16, 0, 1, 0, 0, 0, 10, 0, 16, 0, 1, 0, 0, 0, 1, 64, 0, 0, 6, 0, 0, 0,
++    31, 0, 4, 3, 42, 0, 16, 0, 1, 0, 0, 0, 54, 0, 0, 5, 66, 0, 16, 0, 7, 0, 0, 0, 1, 64, 0, 0, 0,
++    0, 0, 0, 46, 0, 0, 10, 242, 0, 16, 0, 8, 0, 0, 0, 70, 10, 16, 0, 7, 0, 0, 0, 70, 126, 32, 0, 0,
++    0, 0, 0, 0, 0, 0, 0, 1, 64, 0, 0, 0, 0, 0, 0, 46, 0, 0, 10, 242, 0, 16, 0, 9, 0, 0, 0, 70, 10,
++    16, 0, 7, 0, 0, 0, 70, 126, 32, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 64, 0, 0, 1, 0, 0, 0, 0, 0, 0, 7,
++    242, 0, 16, 0, 8, 0, 0, 0, 70, 14, 16, 0, 8, 0, 0, 0, 70, 14, 16, 0, 9, 0, 0, 0, 46, 0, 0, 10,
++    242, 0, 16, 0, 9, 0, 0, 0, 70, 10, 16, 0, 7, 0, 0, 0, 70, 126, 32, 0, 0, 0, 0, 0, 0, 0, 0, 0,
++    1, 64, 0, 0, 2, 0, 0, 0, 0, 0, 0, 7, 242, 0, 16, 0, 8, 0, 0, 0, 70, 14, 16, 0, 8, 0, 0, 0, 70,
++    14, 16, 0, 9, 0, 0, 0, 46, 0, 0, 10, 242, 0, 16, 0, 9, 0, 0, 0, 70, 10, 16, 0, 7, 0, 0, 0, 70,
++    126, 32, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 64, 0, 0, 3, 0, 0, 0, 0, 0, 0, 7, 242, 0, 16, 0, 8, 0,
++    0, 0, 70, 14, 16, 0, 8, 0, 0, 0, 70, 14, 16, 0, 9, 0, 0, 0, 56, 0, 0, 10, 242, 0, 16, 0, 8, 0,
++    0, 0, 70, 14, 16, 0, 8, 0, 0, 0, 2, 64, 0, 0, 0, 0, 128, 62, 0, 0, 128, 62, 0, 0, 128, 62, 0,
++    0, 128, 62, 18, 0, 0, 1, 80, 0, 0, 7, 66, 0, 16, 0, 1, 0, 0, 0, 10, 0, 16, 0, 1, 0, 0, 0, 1,
++    64, 0, 0, 4, 0, 0, 0, 31, 0, 4, 3, 42, 0, 16, 0, 1, 0, 0, 0, 30, 0, 0, 10, 98, 0, 16, 0, 2, 0,
++    0, 0, 6, 0, 16, 0, 1, 0, 0, 0, 2, 64, 0, 0, 0, 0, 0, 0, 252, 255, 255, 255, 254, 255, 255, 255,
++    0, 0, 0, 0, 54, 0, 0, 5, 130, 0, 16, 0, 7, 0, 0, 0, 1, 64, 0, 0, 0, 0, 0, 0, 46, 0, 0, 10, 242,
++    0, 16, 0, 9, 0, 0, 0, 70, 15, 16, 0, 7, 0, 0, 0, 70, 126, 32, 0, 0, 0, 0, 0, 0, 0, 0, 0, 26, 0,
++    16, 0, 2, 0, 0, 0, 46, 0, 0, 10, 242, 0, 16, 0, 10, 0, 0, 0, 70, 15, 16, 0, 7, 0, 0, 0, 70,
++    126, 32, 0, 0, 0, 0, 0, 0, 0, 0, 0, 42, 0, 16, 0, 2, 0, 0, 0, 0, 0, 0, 7, 242, 0, 16, 0, 9, 0,
++    0, 0, 70, 14, 16, 0, 9, 0, 0, 0, 70, 14, 16, 0, 10, 0, 0, 0, 56, 0, 0, 10, 242, 0, 16, 0, 8, 0,
++    0, 0, 70, 14, 16, 0, 9, 0, 0, 0, 2, 64, 0, 0, 0, 0, 0, 63, 0, 0, 0, 63, 0, 0, 0, 63, 0, 0, 0,
++    63, 18, 0, 0, 1, 85, 0, 0, 7, 66, 0, 16, 0, 1, 0, 0, 0, 10, 0, 16, 0, 1, 0, 0, 0, 1, 64, 0, 0,
++    1, 0, 0, 0, 140, 0, 0, 11, 18, 0, 16, 0, 1, 0, 0, 0, 1, 64, 0, 0, 1, 0, 0, 0, 1, 64, 0, 0, 1,
++    0, 0, 0, 10, 0, 16, 0, 1, 0, 0, 0, 1, 64, 0, 0, 0, 0, 0, 0, 30, 0, 0, 7, 18, 0, 16, 0, 1, 0, 0,
++    0, 10, 0, 16, 0, 1, 0, 0, 0, 42, 0, 16, 0, 1, 0, 0, 0, 54, 0, 0, 8, 194, 0, 16, 0, 7, 0, 0, 0,
++    2, 64, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 46, 0, 0, 10, 242, 0, 16, 0, 8, 0,
++    0, 0, 70, 14, 16, 0, 7, 0, 0, 0, 70, 126, 32, 0, 0, 0, 0, 0, 0, 0, 0, 0, 10, 0, 16, 0, 1, 0, 0,
++    0, 21, 0, 0, 1, 21, 0, 0, 1, 50, 0, 0, 15, 242, 0, 16, 0, 7, 0, 0, 0, 70, 14, 16, 0, 8, 0, 0,
++    0, 2, 64, 0, 0, 0, 0, 127, 67, 0, 0, 127, 67, 0, 0, 127, 67, 0, 0, 127, 67, 2, 64, 0, 0, 0, 64,
++    0, 63, 0, 64, 0, 63, 0, 64, 0, 63, 0, 64, 0, 63, 28, 0, 0, 5, 242, 0, 16, 0, 7, 0, 0, 0, 38,
++    13, 16, 0, 7, 0, 0, 0, 31, 0, 4, 3, 26, 0, 16, 0, 3, 0, 0, 0, 54, 0, 0, 5, 18, 0, 16, 0, 1, 0,
++    0, 0, 10, 0, 16, 0, 7, 0, 0, 0, 54, 0, 0, 5, 18, 0, 16, 0, 7, 0, 0, 0, 26, 0, 16, 0, 7, 0, 0,
++    0, 18, 0, 0, 1, 54, 0, 0, 5, 18, 0, 16, 0, 1, 0, 0, 0, 26, 0, 16, 0, 7, 0, 0, 0, 21, 0, 0, 1,
++    41, 0, 0, 10, 98, 0, 16, 0, 2, 0, 0, 0, 166, 11, 16, 0, 7, 0, 0, 0, 2, 64, 0, 0, 0, 0, 0, 0, 8,
++    0, 0, 0, 24, 0, 0, 0, 0, 0, 0, 0, 60, 0, 0, 7, 18, 0, 16, 0, 1, 0, 0, 0, 10, 0, 16, 0, 1, 0, 0,
++    0, 26, 0, 16, 0, 2, 0, 0, 0, 41, 0, 0, 7, 66, 0, 16, 0, 1, 0, 0, 0, 10, 0, 16, 0, 7, 0, 0, 0,
++    1, 64, 0, 0, 16, 0, 0, 0, 60, 0, 0, 7, 18, 0, 16, 0, 1, 0, 0, 0, 42, 0, 16, 0, 1, 0, 0, 0, 10,
++    0, 16, 0, 1, 0, 0, 0, 60, 0, 0, 7, 34, 0, 16, 0, 6, 0, 0, 0, 42, 0, 16, 0, 2, 0, 0, 0, 10, 0,
++    16, 0, 1, 0, 0, 0, 31, 0, 0, 3, 58, 0, 16, 0, 0, 0, 0, 0, 140, 0, 0, 11, 18, 0, 16, 0, 1, 0, 0,
++    0, 1, 64, 0, 0, 1, 0, 0, 0, 1, 64, 0, 0, 1, 0, 0, 0, 10, 0, 16, 0, 2, 0, 0, 0, 1, 64, 0, 0, 0,
++    0, 0, 0, 140, 0, 0, 11, 18, 0, 16, 0, 1, 0, 0, 0, 1, 64, 0, 0, 1, 0, 0, 0, 1, 64, 0, 0, 0, 0,
++    0, 0, 58, 0, 16, 0, 2, 0, 0, 0, 10, 0, 16, 0, 1, 0, 0, 0, 85, 0, 0, 10, 50, 0, 16, 0, 7, 0, 0,
++    0, 198, 0, 16, 0, 2, 0, 0, 0, 2, 64, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 18,
++    0, 0, 1, 54, 0, 0, 5, 50, 0, 16, 0, 7, 0, 0, 0, 198, 0, 16, 0, 2, 0, 0, 0, 54, 0, 0, 5, 18, 0,
++    16, 0, 1, 0, 0, 0, 10, 0, 16, 0, 0, 0, 0, 0, 21, 0, 0, 1, 80, 0, 0, 7, 66, 0, 16, 0, 1, 0, 0,
++    0, 10, 0, 16, 0, 1, 0, 0, 0, 1, 64, 0, 0, 6, 0, 0, 0, 31, 0, 4, 3, 42, 0, 16, 0, 1, 0, 0, 0,
++    54, 0, 0, 5, 66, 0, 16, 0, 7, 0, 0, 0, 1, 64, 0, 0, 0, 0, 0, 0, 46, 0, 0, 10, 242, 0, 16, 0, 8,
++    0, 0, 0, 70, 10, 16, 0, 7, 0, 0, 0, 70, 126, 32, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 64, 0, 0, 0, 0,
++    0, 0, 46, 0, 0, 10, 242, 0, 16, 0, 9, 0, 0, 0, 70, 10, 16, 0, 7, 0, 0, 0, 70, 126, 32, 0, 0, 0,
++    0, 0, 0, 0, 0, 0, 1, 64, 0, 0, 1, 0, 0, 0, 0, 0, 0, 7, 242, 0, 16, 0, 8, 0, 0, 0, 70, 14, 16,
++    0, 8, 0, 0, 0, 70, 14, 16, 0, 9, 0, 0, 0, 46, 0, 0, 10, 242, 0, 16, 0, 9, 0, 0, 0, 70, 10, 16,
++    0, 7, 0, 0, 0, 70, 126, 32, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 64, 0, 0, 2, 0, 0, 0, 0, 0, 0, 7,
++    242, 0, 16, 0, 8, 0, 0, 0, 70, 14, 16, 0, 8, 0, 0, 0, 70, 14, 16, 0, 9, 0, 0, 0, 46, 0, 0, 10,
++    242, 0, 16, 0, 9, 0, 0, 0, 70, 10, 16, 0, 7, 0, 0, 0, 70, 126, 32, 0, 0, 0, 0, 0, 0, 0, 0, 0,
++    1, 64, 0, 0, 3, 0, 0, 0, 0, 0, 0, 7, 242, 0, 16, 0, 8, 0, 0, 0, 70, 14, 16, 0, 8, 0, 0, 0, 70,
++    14, 16, 0, 9, 0, 0, 0, 56, 0, 0, 10, 242, 0, 16, 0, 8, 0, 0, 0, 70, 14, 16, 0, 8, 0, 0, 0, 2,
++    64, 0, 0, 0, 0, 128, 62, 0, 0, 128, 62, 0, 0, 128, 62, 0, 0, 128, 62, 18, 0, 0, 1, 80, 0, 0, 7,
++    66, 0, 16, 0, 1, 0, 0, 0, 10, 0, 16, 0, 1, 0, 0, 0, 1, 64, 0, 0, 4, 0, 0, 0, 31, 0, 4, 3, 42,
++    0, 16, 0, 1, 0, 0, 0, 30, 0, 0, 10, 50, 0, 16, 0, 2, 0, 0, 0, 6, 0, 16, 0, 1, 0, 0, 0, 2, 64,
++    0, 0, 252, 255, 255, 255, 254, 255, 255, 255, 0, 0, 0, 0, 0, 0, 0, 0, 54, 0, 0, 5, 130, 0, 16,
++    0, 7, 0, 0, 0, 1, 64, 0, 0, 0, 0, 0, 0, 46, 0, 0, 10, 242, 0, 16, 0, 9, 0, 0, 0, 70, 15, 16, 0,
++    7, 0, 0, 0, 70, 126, 32, 0, 0, 0, 0, 0, 0, 0, 0, 0, 10, 0, 16, 0, 2, 0, 0, 0, 46, 0, 0, 10,
++    242, 0, 16, 0, 10, 0, 0, 0, 70, 15, 16, 0, 7, 0, 0, 0, 70, 126, 32, 0, 0, 0, 0, 0, 0, 0, 0, 0,
++    26, 0, 16, 0, 2, 0, 0, 0, 0, 0, 0, 7, 242, 0, 16, 0, 9, 0, 0, 0, 70, 14, 16, 0, 9, 0, 0, 0, 70,
++    14, 16, 0, 10, 0, 0, 0, 56, 0, 0, 10, 242, 0, 16, 0, 8, 0, 0, 0, 70, 14, 16, 0, 9, 0, 0, 0, 2,
++    64, 0, 0, 0, 0, 0, 63, 0, 0, 0, 63, 0, 0, 0, 63, 0, 0, 0, 63, 18, 0, 0, 1, 85, 0, 0, 7, 66, 0,
++    16, 0, 1, 0, 0, 0, 10, 0, 16, 0, 1, 0, 0, 0, 1, 64, 0, 0, 1, 0, 0, 0, 140, 0, 0, 11, 18, 0, 16,
++    0, 1, 0, 0, 0, 1, 64, 0, 0, 1, 0, 0, 0, 1, 64, 0, 0, 1, 0, 0, 0, 10, 0, 16, 0, 1, 0, 0, 0, 1,
++    64, 0, 0, 0, 0, 0, 0, 30, 0, 0, 7, 18, 0, 16, 0, 1, 0, 0, 0, 10, 0, 16, 0, 1, 0, 0, 0, 42, 0,
++    16, 0, 1, 0, 0, 0, 54, 0, 0, 8, 194, 0, 16, 0, 7, 0, 0, 0, 2, 64, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
++    0, 0, 0, 0, 0, 0, 0, 0, 46, 0, 0, 10, 242, 0, 16, 0, 8, 0, 0, 0, 70, 14, 16, 0, 7, 0, 0, 0, 70,
++    126, 32, 0, 0, 0, 0, 0, 0, 0, 0, 0, 10, 0, 16, 0, 1, 0, 0, 0, 21, 0, 0, 1, 21, 0, 0, 1, 50, 0,
++    0, 15, 242, 0, 16, 0, 7, 0, 0, 0, 70, 14, 16, 0, 8, 0, 0, 0, 2, 64, 0, 0, 0, 0, 127, 67, 0, 0,
++    127, 67, 0, 0, 127, 67, 0, 0, 127, 67, 2, 64, 0, 0, 0, 64, 0, 63, 0, 64, 0, 63, 0, 64, 0, 63,
++    0, 64, 0, 63, 28, 0, 0, 5, 242, 0, 16, 0, 7, 0, 0, 0, 38, 13, 16, 0, 7, 0, 0, 0, 31, 0, 4, 3,
++    26, 0, 16, 0, 3, 0, 0, 0, 54, 0, 0, 5, 18, 0, 16, 0, 1, 0, 0, 0, 10, 0, 16, 0, 7, 0, 0, 0, 54,
++    0, 0, 5, 18, 0, 16, 0, 7, 0, 0, 0, 26, 0, 16, 0, 7, 0, 0, 0, 18, 0, 0, 1, 54, 0, 0, 5, 18, 0,
++    16, 0, 1, 0, 0, 0, 26, 0, 16, 0, 7, 0, 0, 0, 21, 0, 0, 1, 41, 0, 0, 10, 50, 0, 16, 0, 2, 0, 0,
++    0, 230, 10, 16, 0, 7, 0, 0, 0, 2, 64, 0, 0, 8, 0, 0, 0, 24, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
++    60, 0, 0, 7, 18, 0, 16, 0, 1, 0, 0, 0, 10, 0, 16, 0, 1, 0, 0, 0, 10, 0, 16, 0, 2, 0, 0, 0, 41,
++    0, 0, 7, 66, 0, 16, 0, 1, 0, 0, 0, 10, 0, 16, 0, 7, 0, 0, 0, 1, 64, 0, 0, 16, 0, 0, 0, 60, 0,
++    0, 7, 18, 0, 16, 0, 1, 0, 0, 0, 42, 0, 16, 0, 1, 0, 0, 0, 10, 0, 16, 0, 1, 0, 0, 0, 60, 0, 0,
++    7, 66, 0, 16, 0, 6, 0, 0, 0, 26, 0, 16, 0, 2, 0, 0, 0, 10, 0, 16, 0, 1, 0, 0, 0, 31, 0, 0, 3,
++    58, 0, 16, 0, 0, 0, 0, 0, 140, 0, 0, 11, 130, 0, 16, 0, 0, 0, 0, 0, 1, 64, 0, 0, 1, 0, 0, 0, 1,
++    64, 0, 0, 1, 0, 0, 0, 10, 0, 16, 0, 5, 0, 0, 0, 1, 64, 0, 0, 0, 0, 0, 0, 140, 0, 0, 11, 18, 0,
++    16, 0, 0, 0, 0, 0, 1, 64, 0, 0, 1, 0, 0, 0, 1, 64, 0, 0, 0, 0, 0, 0, 58, 0, 16, 0, 2, 0, 0, 0,
++    58, 0, 16, 0, 0, 0, 0, 0, 54, 0, 0, 5, 66, 0, 16, 0, 5, 0, 0, 0, 58, 0, 16, 0, 2, 0, 0, 0, 85,
++    0, 0, 10, 50, 0, 16, 0, 5, 0, 0, 0, 134, 0, 16, 0, 5, 0, 0, 0, 2, 64, 0, 0, 1, 0, 0, 0, 1, 0,
++    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 18, 0, 0, 1, 54, 0, 0, 5, 34, 0, 16, 0, 5, 0, 0, 0, 58, 0, 16, 0,
++    2, 0, 0, 0, 21, 0, 0, 1, 80, 0, 0, 7, 130, 0, 16, 0, 0, 0, 0, 0, 10, 0, 16, 0, 0, 0, 0, 0, 1,
++    64, 0, 0, 6, 0, 0, 0, 31, 0, 4, 3, 58, 0, 16, 0, 0, 0, 0, 0, 54, 0, 0, 5, 66, 0, 16, 0, 5, 0,
++    0, 0, 1, 64, 0, 0, 0, 0, 0, 0, 46, 0, 0, 10, 242, 0, 16, 0, 2, 0, 0, 0, 70, 10, 16, 0, 5, 0, 0,
++    0, 70, 126, 32, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 64, 0, 0, 0, 0, 0, 0, 46, 0, 0, 10, 242, 0, 16,
++    0, 7, 0, 0, 0, 70, 10, 16, 0, 5, 0, 0, 0, 70, 126, 32, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 64, 0, 0,
++    1, 0, 0, 0, 0, 0, 0, 7, 242, 0, 16, 0, 2, 0, 0, 0, 70, 14, 16, 0, 2, 0, 0, 0, 70, 14, 16, 0, 7,
++    0, 0, 0, 46, 0, 0, 10, 242, 0, 16, 0, 7, 0, 0, 0, 70, 10, 16, 0, 5, 0, 0, 0, 70, 126, 32, 0, 0,
++    0, 0, 0, 0, 0, 0, 0, 1, 64, 0, 0, 2, 0, 0, 0, 0, 0, 0, 7, 242, 0, 16, 0, 2, 0, 0, 0, 70, 14,
++    16, 0, 2, 0, 0, 0, 70, 14, 16, 0, 7, 0, 0, 0, 46, 0, 0, 10, 242, 0, 16, 0, 7, 0, 0, 0, 70, 10,
++    16, 0, 5, 0, 0, 0, 70, 126, 32, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 64, 0, 0, 3, 0, 0, 0, 0, 0, 0, 7,
++    242, 0, 16, 0, 2, 0, 0, 0, 70, 14, 16, 0, 2, 0, 0, 0, 70, 14, 16, 0, 7, 0, 0, 0, 56, 0, 0, 10,
++    242, 0, 16, 0, 2, 0, 0, 0, 70, 14, 16, 0, 2, 0, 0, 0, 2, 64, 0, 0, 0, 0, 128, 62, 0, 0, 128,
++    62, 0, 0, 128, 62, 0, 0, 128, 62, 18, 0, 0, 1, 80, 0, 0, 7, 130, 0, 16, 0, 0, 0, 0, 0, 10, 0,
++    16, 0, 0, 0, 0, 0, 1, 64, 0, 0, 4, 0, 0, 0, 31, 0, 4, 3, 58, 0, 16, 0, 0, 0, 0, 0, 30, 0, 0,
++    10, 82, 0, 16, 0, 1, 0, 0, 0, 6, 0, 16, 0, 0, 0, 0, 0, 2, 64, 0, 0, 252, 255, 255, 255, 0, 0,
++    0, 0, 254, 255, 255, 255, 0, 0, 0, 0, 54, 0, 0, 5, 130, 0, 16, 0, 5, 0, 0, 0, 1, 64, 0, 0, 0,
++    0, 0, 0, 46, 0, 0, 10, 242, 0, 16, 0, 7, 0, 0, 0, 70, 15, 16, 0, 5, 0, 0, 0, 70, 126, 32, 0, 0,
++    0, 0, 0, 0, 0, 0, 0, 10, 0, 16, 0, 1, 0, 0, 0, 46, 0, 0, 10, 242, 0, 16, 0, 8, 0, 0, 0, 70, 15,
++    16, 0, 5, 0, 0, 0, 70, 126, 32, 0, 0, 0, 0, 0, 0, 0, 0, 0, 42, 0, 16, 0, 1, 0, 0, 0, 0, 0, 0,
++    7, 242, 0, 16, 0, 7, 0, 0, 0, 70, 14, 16, 0, 7, 0, 0, 0, 70, 14, 16, 0, 8, 0, 0, 0, 56, 0, 0,
++    10, 242, 0, 16, 0, 2, 0, 0, 0, 70, 14, 16, 0, 7, 0, 0, 0, 2, 64, 0, 0, 0, 0, 0, 63, 0, 0, 0,
++    63, 0, 0, 0, 63, 0, 0, 0, 63, 18, 0, 0, 1, 85, 0, 0, 7, 130, 0, 16, 0, 0, 0, 0, 0, 10, 0, 16,
++    0, 0, 0, 0, 0, 1, 64, 0, 0, 1, 0, 0, 0, 140, 0, 0, 11, 18, 0, 16, 0, 0, 0, 0, 0, 1, 64, 0, 0,
++    1, 0, 0, 0, 1, 64, 0, 0, 1, 0, 0, 0, 10, 0, 16, 0, 0, 0, 0, 0, 1, 64, 0, 0, 0, 0, 0, 0, 30, 0,
++    0, 7, 18, 0, 16, 0, 0, 0, 0, 0, 10, 0, 16, 0, 0, 0, 0, 0, 58, 0, 16, 0, 0, 0, 0, 0, 54, 0, 0,
++    8, 194, 0, 16, 0, 5, 0, 0, 0, 2, 64, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 46,
++    0, 0, 10, 242, 0, 16, 0, 2, 0, 0, 0, 70, 14, 16, 0, 5, 0, 0, 0, 70, 126, 32, 0, 0, 0, 0, 0, 0,
++    0, 0, 0, 10, 0, 16, 0, 0, 0, 0, 0, 21, 0, 0, 1, 21, 0, 0, 1, 50, 0, 0, 15, 242, 0, 16, 0, 2, 0,
++    0, 0, 70, 14, 16, 0, 2, 0, 0, 0, 2, 64, 0, 0, 0, 0, 127, 67, 0, 0, 127, 67, 0, 0, 127, 67, 0,
++    0, 127, 67, 2, 64, 0, 0, 0, 64, 0, 63, 0, 64, 0, 63, 0, 64, 0, 63, 0, 64, 0, 63, 28, 0, 0, 5,
++    242, 0, 16, 0, 2, 0, 0, 0, 38, 13, 16, 0, 2, 0, 0, 0, 31, 0, 4, 3, 26, 0, 16, 0, 3, 0, 0, 0,
++    54, 0, 0, 5, 18, 0, 16, 0, 0, 0, 0, 0, 10, 0, 16, 0, 2, 0, 0, 0, 54, 0, 0, 5, 18, 0, 16, 0, 2,
++    0, 0, 0, 26, 0, 16, 0, 2, 0, 0, 0, 18, 0, 0, 1, 54, 0, 0, 5, 18, 0, 16, 0, 0, 0, 0, 0, 26, 0,
++    16, 0, 2, 0, 0, 0, 21, 0, 0, 1, 41, 0, 0, 10, 82, 0, 16, 0, 1, 0, 0, 0, 166, 11, 16, 0, 2, 0,
++    0, 0, 2, 64, 0, 0, 8, 0, 0, 0, 0, 0, 0, 0, 24, 0, 0, 0, 0, 0, 0, 0, 60, 0, 0, 7, 18, 0, 16, 0,
++    0, 0, 0, 0, 10, 0, 16, 0, 0, 0, 0, 0, 10, 0, 16, 0, 1, 0, 0, 0, 41, 0, 0, 7, 130, 0, 16, 0, 0,
++    0, 0, 0, 10, 0, 16, 0, 2, 0, 0, 0, 1, 64, 0, 0, 16, 0, 0, 0, 60, 0, 0, 7, 18, 0, 16, 0, 0, 0,
++    0, 0, 58, 0, 16, 0, 0, 0, 0, 0, 10, 0, 16, 0, 0, 0, 0, 0, 60, 0, 0, 7, 130, 0, 16, 0, 6, 0, 0,
++    0, 42, 0, 16, 0, 1, 0, 0, 0, 10, 0, 16, 0, 0, 0, 0, 0, 32, 0, 0, 10, 114, 0, 16, 0, 2, 0, 0, 0,
++    166, 10, 16, 0, 3, 0, 0, 0, 2, 64, 0, 0, 1, 0, 0, 0, 2, 0, 0, 0, 3, 0, 0, 0, 0, 0, 0, 0, 60, 0,
++    0, 7, 146, 0, 16, 0, 0, 0, 0, 0, 86, 9, 16, 0, 2, 0, 0, 0, 6, 4, 16, 0, 2, 0, 0, 0, 31, 0, 4,
++    3, 10, 0, 16, 0, 0, 0, 0, 0, 41, 0, 0, 10, 242, 0, 16, 0, 2, 0, 0, 0, 70, 14, 16, 0, 6, 0, 0,
++    0, 2, 64, 0, 0, 8, 0, 0, 0, 8, 0, 0, 0, 8, 0, 0, 0, 8, 0, 0, 0, 1, 0, 0, 10, 242, 0, 16, 0, 2,
++    0, 0, 0, 70, 14, 16, 0, 2, 0, 0, 0, 2, 64, 0, 0, 0, 255, 0, 255, 0, 255, 0, 255, 0, 255, 0,
++    255, 0, 255, 0, 255, 85, 0, 0, 10, 242, 0, 16, 0, 5, 0, 0, 0, 70, 14, 16, 0, 6, 0, 0, 0, 2, 64,
++    0, 0, 8, 0, 0, 0, 8, 0, 0, 0, 8, 0, 0, 0, 8, 0, 0, 0, 1, 0, 0, 10, 242, 0, 16, 0, 5, 0, 0, 0,
++    70, 14, 16, 0, 5, 0, 0, 0, 2, 64, 0, 0, 255, 0, 255, 0, 255, 0, 255, 0, 255, 0, 255, 0, 255, 0,
++    255, 0, 30, 0, 0, 7, 242, 0, 16, 0, 6, 0, 0, 0, 70, 14, 16, 0, 2, 0, 0, 0, 70, 14, 16, 0, 5, 0,
++    0, 0, 21, 0, 0, 1, 31, 0, 4, 3, 58, 0, 16, 0, 0, 0, 0, 0, 85, 0, 0, 10, 242, 0, 16, 0, 2, 0, 0,
++    0, 70, 14, 16, 0, 6, 0, 0, 0, 2, 64, 0, 0, 16, 0, 0, 0, 16, 0, 0, 0, 16, 0, 0, 0, 16, 0, 0, 0,
++    140, 0, 0, 17, 242, 0, 16, 0, 6, 0, 0, 0, 2, 64, 0, 0, 16, 0, 0, 0, 16, 0, 0, 0, 16, 0, 0, 0,
++    16, 0, 0, 0, 2, 64, 0, 0, 16, 0, 0, 0, 16, 0, 0, 0, 16, 0, 0, 0, 16, 0, 0, 0, 70, 14, 16, 0, 6,
++    0, 0, 0, 70, 14, 16, 0, 2, 0, 0, 0, 21, 0, 0, 1, 30, 0, 0, 7, 50, 0, 16, 0, 0, 0, 0, 0, 150, 5,
++    16, 0, 0, 0, 0, 0, 214, 5, 16, 0, 1, 0, 0, 0, 85, 0, 0, 12, 194, 0, 16, 0, 0, 0, 0, 0, 246,
++    143, 48, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 64, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 20, 0, 0,
++    0, 24, 0, 0, 0, 140, 0, 0, 20, 194, 0, 16, 0, 0, 0, 0, 0, 2, 64, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
++    4, 0, 0, 0, 4, 0, 0, 0, 2, 64, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3, 0, 0, 0, 3, 0, 0, 0, 166, 14,
++    16, 0, 0, 0, 0, 0, 2, 64, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 35, 0, 0, 9,
++    98, 0, 16, 0, 0, 0, 0, 0, 166, 11, 16, 0, 0, 0, 0, 0, 6, 1, 16, 0, 4, 0, 0, 0, 6, 1, 16, 0, 0,
++    0, 0, 0, 85, 0, 0, 7, 18, 0, 16, 0, 0, 0, 0, 0, 26, 0, 16, 0, 0, 0, 0, 0, 1, 64, 0, 0, 2, 0, 0,
++    0, 78, 0, 0, 8, 114, 0, 16, 0, 1, 0, 0, 0, 0, 208, 0, 0, 134, 2, 16, 0, 0, 0, 0, 0, 70, 1, 16,
++    0, 4, 0, 0, 0, 35, 0, 0, 10, 50, 0, 16, 0, 0, 0, 0, 0, 134, 0, 16, 128, 65, 0, 0, 0, 1, 0, 0,
++    0, 70, 0, 16, 0, 4, 0, 0, 0, 134, 0, 16, 0, 0, 0, 0, 0, 138, 0, 0, 15, 194, 0, 16, 0, 0, 0, 0,
++    0, 2, 64, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 27, 0, 0, 0, 29, 0, 0, 0, 2, 64, 0, 0, 0, 0, 0, 0, 0,
++    0, 0, 0, 3, 0, 0, 0, 1, 0, 0, 0, 6, 0, 16, 0, 1, 0, 0, 0, 85, 0, 0, 10, 50, 0, 16, 0, 2, 0, 0,
++    0, 166, 10, 16, 0, 1, 0, 0, 0, 2, 64, 0, 0, 5, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 35,
++    0, 0, 9, 66, 0, 16, 0, 0, 0, 0, 0, 10, 0, 16, 0, 2, 0, 0, 0, 58, 0, 16, 0, 3, 0, 0, 0, 42, 0,
++    16, 0, 0, 0, 0, 0, 41, 0, 0, 10, 178, 0, 16, 0, 1, 0, 0, 0, 70, 8, 16, 0, 1, 0, 0, 0, 2, 64, 0,
++    0, 2, 0, 0, 0, 5, 0, 0, 0, 0, 0, 0, 0, 7, 0, 0, 0, 1, 0, 0, 10, 162, 0, 16, 0, 1, 0, 0, 0, 86,
++    13, 16, 0, 1, 0, 0, 0, 2, 64, 0, 0, 0, 0, 0, 0, 192, 1, 0, 0, 0, 0, 0, 0, 0, 8, 0, 0, 140, 0,
++    0, 11, 18, 0, 16, 0, 2, 0, 0, 0, 1, 64, 0, 0, 3, 0, 0, 0, 1, 64, 0, 0, 3, 0, 0, 0, 10, 0, 16,
++    0, 1, 0, 0, 0, 26, 0, 16, 0, 1, 0, 0, 0, 140, 0, 0, 11, 18, 0, 16, 0, 2, 0, 0, 0, 1, 64, 0, 0,
++    23, 0, 0, 0, 1, 64, 0, 0, 9, 0, 0, 0, 42, 0, 16, 0, 0, 0, 0, 0, 10, 0, 16, 0, 2, 0, 0, 0, 140,
++    0, 0, 11, 66, 0, 16, 0, 1, 0, 0, 0, 1, 64, 0, 0, 1, 0, 0, 0, 1, 64, 0, 0, 4, 0, 0, 0, 42, 0,
++    16, 0, 1, 0, 0, 0, 1, 64, 0, 0, 0, 0, 0, 0, 30, 0, 0, 7, 18, 0, 16, 0, 2, 0, 0, 0, 10, 0, 16,
++    0, 2, 0, 0, 0, 42, 0, 16, 0, 1, 0, 0, 0, 41, 0, 0, 10, 194, 0, 16, 0, 2, 0, 0, 0, 86, 5, 16, 0,
++    1, 0, 0, 0, 2, 64, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3, 0, 0, 0, 2, 0, 0, 0, 140, 0, 0, 17, 50, 0,
++    16, 0, 1, 0, 0, 0, 2, 64, 0, 0, 3, 0, 0, 0, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 64, 0, 0, 6,
++    0, 0, 0, 5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 6, 0, 16, 0, 1, 0, 0, 0, 230, 10, 16, 0, 2, 0, 0,
++    0, 140, 0, 0, 17, 50, 0, 16, 0, 1, 0, 0, 0, 2, 64, 0, 0, 23, 0, 0, 0, 23, 0, 0, 0, 0, 0, 0, 0,
++    0, 0, 0, 0, 2, 64, 0, 0, 12, 0, 0, 0, 11, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 166, 10, 16, 0, 0,
++    0, 0, 0, 70, 0, 16, 0, 1, 0, 0, 0, 35, 0, 0, 12, 50, 0, 16, 0, 1, 0, 0, 0, 166, 10, 16, 0, 1,
++    0, 0, 0, 2, 64, 0, 0, 8, 0, 0, 0, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 70, 0, 16, 0, 1, 0, 0, 0,
++    140, 0, 0, 11, 66, 0, 16, 0, 0, 0, 0, 0, 1, 64, 0, 0, 12, 0, 0, 0, 1, 64, 0, 0, 0, 0, 0, 0, 58,
++    0, 16, 0, 1, 0, 0, 0, 10, 0, 16, 0, 1, 0, 0, 0, 1, 0, 0, 7, 18, 0, 16, 0, 1, 0, 0, 0, 26, 0,
++    16, 0, 1, 0, 0, 0, 1, 64, 0, 0, 0, 7, 0, 0, 30, 0, 0, 7, 66, 0, 16, 0, 0, 0, 0, 0, 42, 0, 16,
++    0, 0, 0, 0, 0, 10, 0, 16, 0, 1, 0, 0, 0, 1, 0, 0, 7, 18, 0, 16, 0, 1, 0, 0, 0, 26, 0, 16, 0, 2,
++    0, 0, 0, 1, 64, 0, 0, 2, 0, 0, 0, 30, 0, 0, 7, 130, 0, 16, 0, 0, 0, 0, 0, 58, 0, 16, 0, 0, 0,
++    0, 0, 10, 0, 16, 0, 1, 0, 0, 0, 140, 0, 0, 11, 130, 0, 16, 0, 0, 0, 0, 0, 1, 64, 0, 0, 2, 0, 0,
++    0, 1, 64, 0, 0, 6, 0, 0, 0, 58, 0, 16, 0, 0, 0, 0, 0, 1, 64, 0, 0, 0, 0, 0, 0, 30, 0, 0, 7, 66,
++    0, 16, 0, 0, 0, 0, 0, 42, 0, 16, 0, 0, 0, 0, 0, 58, 0, 16, 0, 0, 0, 0, 0, 140, 0, 0, 11, 66, 0,
++    16, 0, 0, 0, 0, 0, 1, 64, 0, 0, 6, 0, 0, 0, 1, 64, 0, 0, 0, 0, 0, 0, 10, 0, 16, 0, 2, 0, 0, 0,
++    42, 0, 16, 0, 0, 0, 0, 0, 85, 0, 0, 7, 66, 0, 16, 0, 0, 0, 0, 0, 42, 0, 16, 0, 0, 0, 0, 0, 1,
++    64, 0, 0, 4, 0, 0, 0, 38, 0, 0, 8, 0, 208, 0, 0, 130, 0, 16, 0, 0, 0, 0, 0, 26, 0, 16, 0, 4, 0,
++    0, 0, 10, 0, 16, 0, 4, 0, 0, 0, 38, 0, 0, 8, 0, 208, 0, 0, 18, 0, 16, 0, 0, 0, 0, 0, 26, 0, 16,
++    0, 4, 0, 0, 0, 10, 0, 16, 0, 0, 0, 0, 0, 35, 0, 0, 9, 18, 0, 16, 0, 0, 0, 0, 0, 42, 0, 16, 0,
++    0, 0, 0, 0, 58, 0, 16, 0, 0, 0, 0, 0, 10, 0, 16, 0, 0, 0, 0, 0, 30, 0, 0, 7, 18, 0, 16, 0, 0,
++    0, 0, 0, 26, 0, 16, 0, 0, 0, 0, 0, 10, 0, 16, 0, 0, 0, 0, 0, 164, 0, 0, 8, 242, 224, 33, 0, 0,
++    0, 0, 0, 0, 0, 0, 0, 6, 0, 16, 0, 0, 0, 0, 0, 70, 14, 16, 0, 6, 0, 0, 0, 62, 0, 0, 1,
++};
+diff --git a/src/gpu/xenos/shaders/bytecode/d3d12_5_1/resolve_host_depth_1x_scaled_cs.h b/src/gpu/xenos/shaders/bytecode/d3d12_5_1/resolve_host_depth_1x_scaled_cs.h
+new file mode 100644
+index 00000000..f30c3526
+--- /dev/null
++++ b/src/gpu/xenos/shaders/bytecode/d3d12_5_1/resolve_host_depth_1x_scaled_cs.h
+@@ -0,0 +1,127 @@
++// Built from resolve_host.cs.hlsl, see the command line there.
++
++const BYTE kResolveHostDepth1xScaledCS[] = {
++    68, 88, 66, 67, 29, 109, 55, 40, 78, 3, 249, 207, 238, 108, 188, 254, 130, 237, 156, 31, 1, 0,
++    0, 0, 220, 13, 0, 0, 3, 0, 0, 0, 44, 0, 0, 0, 60, 0, 0, 0, 76, 0, 0, 0, 73, 83, 71, 78, 8, 0,
++    0, 0, 0, 0, 0, 0, 8, 0, 0, 0, 79, 83, 71, 78, 8, 0, 0, 0, 0, 0, 0, 0, 8, 0, 0, 0, 83, 72, 69,
++    88, 136, 13, 0, 0, 81, 0, 5, 0, 98, 3, 0, 0, 106, 8, 0, 1, 89, 0, 0, 7, 70, 142, 48, 0, 0, 0,
++    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 88, 24, 0, 7, 70, 126, 48, 0, 0, 0, 0, 0,
++    0, 0, 0, 0, 0, 0, 0, 0, 85, 85, 0, 0, 0, 0, 0, 0, 88, 24, 0, 7, 70, 126, 48, 0, 1, 0, 0, 0, 1,
++    0, 0, 0, 1, 0, 0, 0, 68, 68, 0, 0, 0, 0, 0, 0, 156, 8, 0, 7, 70, 238, 49, 0, 0, 0, 0, 0, 0, 0,
++    0, 0, 0, 0, 0, 0, 68, 68, 0, 0, 0, 0, 0, 0, 95, 0, 0, 2, 50, 0, 2, 0, 104, 0, 0, 2, 7, 0, 0, 0,
++    155, 0, 0, 4, 8, 0, 0, 0, 8, 0, 0, 0, 1, 0, 0, 0, 41, 0, 0, 6, 34, 0, 16, 0, 0, 0, 0, 0, 10, 0,
++    2, 0, 1, 64, 0, 0, 2, 0, 0, 0, 80, 0, 0, 9, 18, 0, 16, 0, 0, 0, 0, 0, 26, 0, 16, 0, 0, 0, 0, 0,
++    42, 128, 48, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 31, 0, 4, 3, 10, 0, 16, 0, 0, 0, 0, 0, 62,
++    0, 0, 1, 21, 0, 0, 1, 1, 0, 0, 12, 50, 0, 16, 0, 1, 0, 0, 0, 118, 143, 48, 0, 0, 0, 0, 0, 0, 0,
++    0, 0, 1, 0, 0, 0, 2, 64, 0, 0, 255, 255, 0, 0, 255, 255, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 85, 0,
++    0, 12, 194, 0, 16, 0, 1, 0, 0, 0, 246, 135, 48, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 2, 64,
++    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 16, 0, 0, 0, 16, 0, 0, 0, 54, 0, 0, 4, 66, 0, 16, 0, 0, 0, 0, 0,
++    26, 0, 2, 0, 30, 0, 0, 7, 82, 0, 16, 0, 2, 0, 0, 0, 86, 6, 16, 0, 0, 0, 0, 0, 6, 2, 16, 0, 1,
++    0, 0, 0, 1, 0, 0, 12, 114, 0, 16, 0, 3, 0, 0, 0, 134, 131, 48, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
++    0, 0, 2, 64, 0, 0, 0, 0, 0, 32, 7, 0, 0, 0, 255, 3, 0, 0, 0, 0, 0, 0, 138, 0, 0, 17, 242, 0,
++    16, 0, 4, 0, 0, 0, 2, 64, 0, 0, 3, 0, 0, 0, 3, 0, 0, 0, 2, 0, 0, 0, 2, 0, 0, 0, 2, 64, 0, 0,
++    16, 0, 0, 0, 19, 0, 0, 0, 17, 0, 0, 0, 20, 0, 0, 0, 86, 133, 48, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
++    0, 0, 0, 55, 0, 0, 12, 146, 0, 16, 0, 0, 0, 0, 0, 6, 0, 16, 0, 3, 0, 0, 0, 166, 14, 16, 0, 4,
++    0, 0, 0, 2, 64, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 31, 0, 0, 3, 26, 0, 16,
++    0, 1, 0, 0, 0, 35, 0, 0, 14, 242, 0, 16, 0, 6, 0, 0, 0, 6, 0, 2, 0, 2, 64, 0, 0, 4, 0, 0, 0, 4,
++    0, 0, 0, 4, 0, 0, 0, 4, 0, 0, 0, 2, 64, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 2, 0, 0, 0, 3, 0, 0, 0,
++    83, 0, 0, 7, 114, 0, 16, 0, 6, 0, 0, 0, 6, 0, 16, 0, 0, 0, 0, 0, 70, 2, 16, 0, 6, 0, 0, 0, 30,
++    0, 0, 7, 242, 0, 16, 0, 6, 0, 0, 0, 6, 0, 16, 0, 2, 0, 0, 0, 70, 14, 16, 0, 6, 0, 0, 0, 30, 0,
++    0, 8, 242, 0, 16, 0, 5, 0, 0, 0, 86, 5, 16, 128, 65, 0, 0, 0, 0, 0, 0, 0, 54, 9, 16, 0, 6, 0,
++    0, 0, 54, 0, 0, 5, 50, 0, 16, 0, 2, 0, 0, 0, 102, 10, 16, 0, 5, 0, 0, 0, 54, 0, 0, 5, 50, 0,
++    16, 0, 5, 0, 0, 0, 198, 0, 16, 0, 5, 0, 0, 0, 18, 0, 0, 1, 30, 0, 0, 10, 242, 0, 16, 0, 5, 0,
++    0, 0, 6, 0, 16, 0, 2, 0, 0, 0, 2, 64, 0, 0, 3, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 2, 0, 0, 0, 54,
++    0, 0, 5, 50, 0, 16, 0, 2, 0, 0, 0, 102, 10, 16, 0, 5, 0, 0, 0, 54, 0, 0, 5, 50, 0, 16, 0, 5, 0,
++    0, 0, 198, 0, 16, 0, 5, 0, 0, 0, 21, 0, 0, 1, 31, 0, 0, 3, 58, 0, 16, 0, 1, 0, 0, 0, 83, 0, 0,
++    6, 18, 0, 16, 0, 0, 0, 0, 0, 58, 0, 16, 0, 0, 0, 0, 0, 26, 0, 2, 0, 30, 0, 0, 7, 18, 0, 16, 0,
++    0, 0, 0, 0, 10, 0, 16, 0, 0, 0, 0, 0, 26, 0, 2, 128, 65, 0, 0, 0, 30, 0, 0, 7, 66, 0, 16, 0, 2,
++    0, 0, 0, 10, 0, 16, 0, 0, 0, 0, 0, 42, 0, 16, 0, 2, 0, 0, 0, 21, 0, 0, 1, 54, 0, 0, 5, 130, 0,
++    16, 0, 2, 0, 0, 0, 1, 64, 0, 0, 0, 0, 0, 0, 45, 0, 0, 8, 18, 0, 16, 0, 0, 0, 0, 0, 150, 15, 16,
++    0, 2, 0, 0, 0, 70, 126, 32, 0, 0, 0, 0, 0, 0, 0, 0, 0, 56, 0, 0, 7, 18, 0, 16, 0, 0, 0, 0, 0,
++    10, 0, 16, 0, 0, 0, 0, 0, 1, 64, 0, 0, 255, 255, 127, 75, 64, 0, 0, 5, 18, 0, 16, 0, 0, 0, 0,
++    0, 10, 0, 16, 0, 0, 0, 0, 0, 28, 0, 0, 5, 18, 0, 16, 0, 0, 0, 0, 0, 10, 0, 16, 0, 0, 0, 0, 0,
++    41, 0, 0, 7, 18, 0, 16, 0, 0, 0, 0, 0, 10, 0, 16, 0, 0, 0, 0, 0, 1, 64, 0, 0, 8, 0, 0, 0, 45,
++    0, 0, 8, 130, 0, 16, 0, 0, 0, 0, 0, 150, 15, 16, 0, 2, 0, 0, 0, 134, 119, 32, 0, 1, 0, 0, 0, 1,
++    0, 0, 0, 60, 0, 0, 7, 18, 0, 16, 0, 6, 0, 0, 0, 58, 0, 16, 0, 0, 0, 0, 0, 10, 0, 16, 0, 0, 0,
++    0, 0, 45, 0, 0, 8, 18, 0, 16, 0, 0, 0, 0, 0, 134, 15, 16, 0, 2, 0, 0, 0, 70, 126, 32, 0, 0, 0,
++    0, 0, 0, 0, 0, 0, 56, 0, 0, 7, 18, 0, 16, 0, 0, 0, 0, 0, 10, 0, 16, 0, 0, 0, 0, 0, 1, 64, 0, 0,
++    255, 255, 127, 75, 64, 0, 0, 5, 18, 0, 16, 0, 0, 0, 0, 0, 10, 0, 16, 0, 0, 0, 0, 0, 28, 0, 0,
++    5, 18, 0, 16, 0, 0, 0, 0, 0, 10, 0, 16, 0, 0, 0, 0, 0, 41, 0, 0, 7, 18, 0, 16, 0, 0, 0, 0, 0,
++    10, 0, 16, 0, 0, 0, 0, 0, 1, 64, 0, 0, 8, 0, 0, 0, 45, 0, 0, 8, 130, 0, 16, 0, 0, 0, 0, 0, 134,
++    15, 16, 0, 2, 0, 0, 0, 134, 119, 32, 0, 1, 0, 0, 0, 1, 0, 0, 0, 60, 0, 0, 7, 34, 0, 16, 0, 6,
++    0, 0, 0, 58, 0, 16, 0, 0, 0, 0, 0, 10, 0, 16, 0, 0, 0, 0, 0, 54, 0, 0, 5, 194, 0, 16, 0, 5, 0,
++    0, 0, 166, 14, 16, 0, 2, 0, 0, 0, 45, 0, 0, 8, 18, 0, 16, 0, 0, 0, 0, 0, 150, 15, 16, 0, 5, 0,
++    0, 0, 70, 126, 32, 0, 0, 0, 0, 0, 0, 0, 0, 0, 56, 0, 0, 7, 18, 0, 16, 0, 0, 0, 0, 0, 10, 0, 16,
++    0, 0, 0, 0, 0, 1, 64, 0, 0, 255, 255, 127, 75, 64, 0, 0, 5, 18, 0, 16, 0, 0, 0, 0, 0, 10, 0,
++    16, 0, 0, 0, 0, 0, 28, 0, 0, 5, 18, 0, 16, 0, 0, 0, 0, 0, 10, 0, 16, 0, 0, 0, 0, 0, 41, 0, 0,
++    7, 18, 0, 16, 0, 0, 0, 0, 0, 10, 0, 16, 0, 0, 0, 0, 0, 1, 64, 0, 0, 8, 0, 0, 0, 45, 0, 0, 8,
++    130, 0, 16, 0, 0, 0, 0, 0, 150, 15, 16, 0, 5, 0, 0, 0, 134, 119, 32, 0, 1, 0, 0, 0, 1, 0, 0, 0,
++    60, 0, 0, 7, 66, 0, 16, 0, 6, 0, 0, 0, 58, 0, 16, 0, 0, 0, 0, 0, 10, 0, 16, 0, 0, 0, 0, 0, 45,
++    0, 0, 8, 18, 0, 16, 0, 0, 0, 0, 0, 134, 15, 16, 0, 5, 0, 0, 0, 70, 126, 32, 0, 0, 0, 0, 0, 0,
++    0, 0, 0, 56, 0, 0, 7, 18, 0, 16, 0, 0, 0, 0, 0, 10, 0, 16, 0, 0, 0, 0, 0, 1, 64, 0, 0, 255,
++    255, 127, 75, 64, 0, 0, 5, 18, 0, 16, 0, 0, 0, 0, 0, 10, 0, 16, 0, 0, 0, 0, 0, 28, 0, 0, 5, 18,
++    0, 16, 0, 0, 0, 0, 0, 10, 0, 16, 0, 0, 0, 0, 0, 41, 0, 0, 7, 18, 0, 16, 0, 0, 0, 0, 0, 10, 0,
++    16, 0, 0, 0, 0, 0, 1, 64, 0, 0, 8, 0, 0, 0, 45, 0, 0, 8, 130, 0, 16, 0, 0, 0, 0, 0, 134, 15,
++    16, 0, 5, 0, 0, 0, 134, 119, 32, 0, 1, 0, 0, 0, 1, 0, 0, 0, 60, 0, 0, 7, 130, 0, 16, 0, 6, 0,
++    0, 0, 58, 0, 16, 0, 0, 0, 0, 0, 10, 0, 16, 0, 0, 0, 0, 0, 32, 0, 0, 10, 114, 0, 16, 0, 2, 0, 0,
++    0, 86, 5, 16, 0, 3, 0, 0, 0, 2, 64, 0, 0, 1, 0, 0, 0, 2, 0, 0, 0, 3, 0, 0, 0, 0, 0, 0, 0, 60,
++    0, 0, 7, 146, 0, 16, 0, 0, 0, 0, 0, 86, 9, 16, 0, 2, 0, 0, 0, 6, 4, 16, 0, 2, 0, 0, 0, 31, 0,
++    4, 3, 10, 0, 16, 0, 0, 0, 0, 0, 41, 0, 0, 10, 242, 0, 16, 0, 2, 0, 0, 0, 70, 14, 16, 0, 6, 0,
++    0, 0, 2, 64, 0, 0, 8, 0, 0, 0, 8, 0, 0, 0, 8, 0, 0, 0, 8, 0, 0, 0, 1, 0, 0, 10, 242, 0, 16, 0,
++    2, 0, 0, 0, 70, 14, 16, 0, 2, 0, 0, 0, 2, 64, 0, 0, 0, 255, 0, 255, 0, 255, 0, 255, 0, 255, 0,
++    255, 0, 255, 0, 255, 85, 0, 0, 10, 242, 0, 16, 0, 5, 0, 0, 0, 70, 14, 16, 0, 6, 0, 0, 0, 2, 64,
++    0, 0, 8, 0, 0, 0, 8, 0, 0, 0, 8, 0, 0, 0, 8, 0, 0, 0, 1, 0, 0, 10, 242, 0, 16, 0, 5, 0, 0, 0,
++    70, 14, 16, 0, 5, 0, 0, 0, 2, 64, 0, 0, 255, 0, 255, 0, 255, 0, 255, 0, 255, 0, 255, 0, 255, 0,
++    255, 0, 30, 0, 0, 7, 242, 0, 16, 0, 6, 0, 0, 0, 70, 14, 16, 0, 2, 0, 0, 0, 70, 14, 16, 0, 5, 0,
++    0, 0, 21, 0, 0, 1, 31, 0, 4, 3, 58, 0, 16, 0, 0, 0, 0, 0, 85, 0, 0, 10, 242, 0, 16, 0, 2, 0, 0,
++    0, 70, 14, 16, 0, 6, 0, 0, 0, 2, 64, 0, 0, 16, 0, 0, 0, 16, 0, 0, 0, 16, 0, 0, 0, 16, 0, 0, 0,
++    140, 0, 0, 17, 242, 0, 16, 0, 6, 0, 0, 0, 2, 64, 0, 0, 16, 0, 0, 0, 16, 0, 0, 0, 16, 0, 0, 0,
++    16, 0, 0, 0, 2, 64, 0, 0, 16, 0, 0, 0, 16, 0, 0, 0, 16, 0, 0, 0, 16, 0, 0, 0, 70, 14, 16, 0, 6,
++    0, 0, 0, 70, 14, 16, 0, 2, 0, 0, 0, 21, 0, 0, 1, 30, 0, 0, 7, 50, 0, 16, 0, 0, 0, 0, 0, 150, 5,
++    16, 0, 0, 0, 0, 0, 214, 5, 16, 0, 1, 0, 0, 0, 85, 0, 0, 12, 194, 0, 16, 0, 0, 0, 0, 0, 246,
++    143, 48, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 64, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 20, 0, 0,
++    0, 24, 0, 0, 0, 140, 0, 0, 20, 194, 0, 16, 0, 0, 0, 0, 0, 2, 64, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
++    4, 0, 0, 0, 4, 0, 0, 0, 2, 64, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3, 0, 0, 0, 3, 0, 0, 0, 166, 14,
++    16, 0, 0, 0, 0, 0, 2, 64, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 35, 0, 0, 9,
++    98, 0, 16, 0, 0, 0, 0, 0, 166, 11, 16, 0, 0, 0, 0, 0, 6, 1, 16, 0, 4, 0, 0, 0, 6, 1, 16, 0, 0,
++    0, 0, 0, 85, 0, 0, 7, 18, 0, 16, 0, 0, 0, 0, 0, 26, 0, 16, 0, 0, 0, 0, 0, 1, 64, 0, 0, 2, 0, 0,
++    0, 78, 0, 0, 8, 114, 0, 16, 0, 1, 0, 0, 0, 0, 208, 0, 0, 134, 2, 16, 0, 0, 0, 0, 0, 70, 1, 16,
++    0, 4, 0, 0, 0, 35, 0, 0, 10, 50, 0, 16, 0, 0, 0, 0, 0, 134, 0, 16, 128, 65, 0, 0, 0, 1, 0, 0,
++    0, 70, 0, 16, 0, 4, 0, 0, 0, 134, 0, 16, 0, 0, 0, 0, 0, 138, 0, 0, 15, 194, 0, 16, 0, 0, 0, 0,
++    0, 2, 64, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 27, 0, 0, 0, 29, 0, 0, 0, 2, 64, 0, 0, 0, 0, 0, 0, 0,
++    0, 0, 0, 3, 0, 0, 0, 1, 0, 0, 0, 6, 0, 16, 0, 1, 0, 0, 0, 85, 0, 0, 10, 50, 0, 16, 0, 2, 0, 0,
++    0, 166, 10, 16, 0, 1, 0, 0, 0, 2, 64, 0, 0, 5, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 35,
++    0, 0, 9, 66, 0, 16, 0, 0, 0, 0, 0, 10, 0, 16, 0, 2, 0, 0, 0, 42, 0, 16, 0, 3, 0, 0, 0, 42, 0,
++    16, 0, 0, 0, 0, 0, 41, 0, 0, 10, 178, 0, 16, 0, 1, 0, 0, 0, 70, 8, 16, 0, 1, 0, 0, 0, 2, 64, 0,
++    0, 2, 0, 0, 0, 5, 0, 0, 0, 0, 0, 0, 0, 7, 0, 0, 0, 1, 0, 0, 10, 162, 0, 16, 0, 1, 0, 0, 0, 86,
++    13, 16, 0, 1, 0, 0, 0, 2, 64, 0, 0, 0, 0, 0, 0, 192, 1, 0, 0, 0, 0, 0, 0, 0, 8, 0, 0, 140, 0,
++    0, 11, 18, 0, 16, 0, 2, 0, 0, 0, 1, 64, 0, 0, 3, 0, 0, 0, 1, 64, 0, 0, 3, 0, 0, 0, 10, 0, 16,
++    0, 1, 0, 0, 0, 26, 0, 16, 0, 1, 0, 0, 0, 140, 0, 0, 11, 18, 0, 16, 0, 2, 0, 0, 0, 1, 64, 0, 0,
++    23, 0, 0, 0, 1, 64, 0, 0, 9, 0, 0, 0, 42, 0, 16, 0, 0, 0, 0, 0, 10, 0, 16, 0, 2, 0, 0, 0, 140,
++    0, 0, 11, 66, 0, 16, 0, 1, 0, 0, 0, 1, 64, 0, 0, 1, 0, 0, 0, 1, 64, 0, 0, 4, 0, 0, 0, 42, 0,
++    16, 0, 1, 0, 0, 0, 1, 64, 0, 0, 0, 0, 0, 0, 30, 0, 0, 7, 18, 0, 16, 0, 2, 0, 0, 0, 10, 0, 16,
++    0, 2, 0, 0, 0, 42, 0, 16, 0, 1, 0, 0, 0, 41, 0, 0, 10, 194, 0, 16, 0, 2, 0, 0, 0, 86, 5, 16, 0,
++    1, 0, 0, 0, 2, 64, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3, 0, 0, 0, 2, 0, 0, 0, 140, 0, 0, 17, 50, 0,
++    16, 0, 1, 0, 0, 0, 2, 64, 0, 0, 3, 0, 0, 0, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 64, 0, 0, 6,
++    0, 0, 0, 5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 6, 0, 16, 0, 1, 0, 0, 0, 230, 10, 16, 0, 2, 0, 0,
++    0, 140, 0, 0, 17, 50, 0, 16, 0, 1, 0, 0, 0, 2, 64, 0, 0, 23, 0, 0, 0, 23, 0, 0, 0, 0, 0, 0, 0,
++    0, 0, 0, 0, 2, 64, 0, 0, 12, 0, 0, 0, 11, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 166, 10, 16, 0, 0,
++    0, 0, 0, 70, 0, 16, 0, 1, 0, 0, 0, 35, 0, 0, 12, 50, 0, 16, 0, 1, 0, 0, 0, 166, 10, 16, 0, 1,
++    0, 0, 0, 2, 64, 0, 0, 8, 0, 0, 0, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 70, 0, 16, 0, 1, 0, 0, 0,
++    140, 0, 0, 11, 66, 0, 16, 0, 0, 0, 0, 0, 1, 64, 0, 0, 12, 0, 0, 0, 1, 64, 0, 0, 0, 0, 0, 0, 58,
++    0, 16, 0, 1, 0, 0, 0, 10, 0, 16, 0, 1, 0, 0, 0, 1, 0, 0, 7, 18, 0, 16, 0, 1, 0, 0, 0, 26, 0,
++    16, 0, 1, 0, 0, 0, 1, 64, 0, 0, 0, 7, 0, 0, 30, 0, 0, 7, 66, 0, 16, 0, 0, 0, 0, 0, 42, 0, 16,
++    0, 0, 0, 0, 0, 10, 0, 16, 0, 1, 0, 0, 0, 1, 0, 0, 7, 18, 0, 16, 0, 1, 0, 0, 0, 26, 0, 16, 0, 2,
++    0, 0, 0, 1, 64, 0, 0, 2, 0, 0, 0, 30, 0, 0, 7, 130, 0, 16, 0, 0, 0, 0, 0, 58, 0, 16, 0, 0, 0,
++    0, 0, 10, 0, 16, 0, 1, 0, 0, 0, 140, 0, 0, 11, 130, 0, 16, 0, 0, 0, 0, 0, 1, 64, 0, 0, 2, 0, 0,
++    0, 1, 64, 0, 0, 6, 0, 0, 0, 58, 0, 16, 0, 0, 0, 0, 0, 1, 64, 0, 0, 0, 0, 0, 0, 30, 0, 0, 7, 66,
++    0, 16, 0, 0, 0, 0, 0, 42, 0, 16, 0, 0, 0, 0, 0, 58, 0, 16, 0, 0, 0, 0, 0, 140, 0, 0, 11, 66, 0,
++    16, 0, 0, 0, 0, 0, 1, 64, 0, 0, 6, 0, 0, 0, 1, 64, 0, 0, 0, 0, 0, 0, 10, 0, 16, 0, 2, 0, 0, 0,
++    42, 0, 16, 0, 0, 0, 0, 0, 85, 0, 0, 7, 66, 0, 16, 0, 0, 0, 0, 0, 42, 0, 16, 0, 0, 0, 0, 0, 1,
++    64, 0, 0, 4, 0, 0, 0, 38, 0, 0, 8, 0, 208, 0, 0, 130, 0, 16, 0, 0, 0, 0, 0, 26, 0, 16, 0, 4, 0,
++    0, 0, 10, 0, 16, 0, 4, 0, 0, 0, 38, 0, 0, 8, 0, 208, 0, 0, 18, 0, 16, 0, 0, 0, 0, 0, 26, 0, 16,
++    0, 4, 0, 0, 0, 10, 0, 16, 0, 0, 0, 0, 0, 35, 0, 0, 9, 18, 0, 16, 0, 0, 0, 0, 0, 42, 0, 16, 0,
++    0, 0, 0, 0, 58, 0, 16, 0, 0, 0, 0, 0, 10, 0, 16, 0, 0, 0, 0, 0, 30, 0, 0, 7, 18, 0, 16, 0, 0,
++    0, 0, 0, 26, 0, 16, 0, 0, 0, 0, 0, 10, 0, 16, 0, 0, 0, 0, 0, 164, 0, 0, 8, 242, 224, 33, 0, 0,
++    0, 0, 0, 0, 0, 0, 0, 6, 0, 16, 0, 0, 0, 0, 0, 70, 14, 16, 0, 6, 0, 0, 0, 62, 0, 0, 1,
++};
+diff --git a/src/gpu/xenos/shaders/bytecode/d3d12_5_1/resolve_host_depth_4x_scaled_cs.h b/src/gpu/xenos/shaders/bytecode/d3d12_5_1/resolve_host_depth_4x_scaled_cs.h
+new file mode 100644
+index 00000000..8d13dd06
+--- /dev/null
++++ b/src/gpu/xenos/shaders/bytecode/d3d12_5_1/resolve_host_depth_4x_scaled_cs.h
+@@ -0,0 +1,188 @@
++// Built from resolve_host.cs.hlsl, see the command line there.
++
++const BYTE kResolveHostDepth4xScaledCS[] = {
++    68, 88, 66, 67, 134, 120, 178, 159, 180, 173, 246, 22, 100, 226, 3, 238, 146, 62, 155, 30, 1,
++    0, 0, 0, 192, 20, 0, 0, 3, 0, 0, 0, 44, 0, 0, 0, 60, 0, 0, 0, 76, 0, 0, 0, 73, 83, 71, 78, 8,
++    0, 0, 0, 0, 0, 0, 0, 8, 0, 0, 0, 79, 83, 71, 78, 8, 0, 0, 0, 0, 0, 0, 0, 8, 0, 0, 0, 83, 72,
++    69, 88, 108, 20, 0, 0, 81, 0, 5, 0, 27, 5, 0, 0, 106, 8, 0, 1, 89, 0, 0, 7, 70, 142, 48, 0, 0,
++    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 88, 32, 0, 7, 70, 126, 48, 0, 0, 0, 0,
++    0, 0, 0, 0, 0, 0, 0, 0, 0, 85, 85, 0, 0, 0, 0, 0, 0, 88, 32, 0, 7, 70, 126, 48, 0, 1, 0, 0, 0,
++    1, 0, 0, 0, 1, 0, 0, 0, 68, 68, 0, 0, 0, 0, 0, 0, 156, 8, 0, 7, 70, 238, 49, 0, 0, 0, 0, 0, 0,
++    0, 0, 0, 0, 0, 0, 0, 68, 68, 0, 0, 0, 0, 0, 0, 95, 0, 0, 2, 50, 0, 2, 0, 104, 0, 0, 2, 8, 0, 0,
++    0, 155, 0, 0, 4, 8, 0, 0, 0, 8, 0, 0, 0, 1, 0, 0, 0, 41, 0, 0, 6, 34, 0, 16, 0, 0, 0, 0, 0, 10,
++    0, 2, 0, 1, 64, 0, 0, 2, 0, 0, 0, 80, 0, 0, 9, 18, 0, 16, 0, 0, 0, 0, 0, 26, 0, 16, 0, 0, 0, 0,
++    0, 42, 128, 48, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 31, 0, 4, 3, 10, 0, 16, 0, 0, 0, 0, 0,
++    62, 0, 0, 1, 21, 0, 0, 1, 1, 0, 0, 12, 50, 0, 16, 0, 1, 0, 0, 0, 118, 143, 48, 0, 0, 0, 0, 0,
++    0, 0, 0, 0, 1, 0, 0, 0, 2, 64, 0, 0, 255, 255, 0, 0, 255, 255, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
++    85, 0, 0, 12, 194, 0, 16, 0, 1, 0, 0, 0, 246, 135, 48, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0,
++    2, 64, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 16, 0, 0, 0, 16, 0, 0, 0, 54, 0, 0, 4, 66, 0, 16, 0, 0, 0,
++    0, 0, 26, 0, 2, 0, 30, 0, 0, 7, 146, 0, 16, 0, 2, 0, 0, 0, 86, 9, 16, 0, 0, 0, 0, 0, 6, 8, 16,
++    0, 1, 0, 0, 0, 1, 0, 0, 12, 114, 0, 16, 0, 3, 0, 0, 0, 134, 131, 48, 0, 0, 0, 0, 0, 0, 0, 0, 0,
++    0, 0, 0, 0, 2, 64, 0, 0, 0, 0, 0, 32, 7, 0, 0, 0, 255, 3, 0, 0, 0, 0, 0, 0, 138, 0, 0, 17, 242,
++    0, 16, 0, 4, 0, 0, 0, 2, 64, 0, 0, 3, 0, 0, 0, 3, 0, 0, 0, 2, 0, 0, 0, 2, 0, 0, 0, 2, 64, 0, 0,
++    16, 0, 0, 0, 19, 0, 0, 0, 17, 0, 0, 0, 20, 0, 0, 0, 86, 133, 48, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
++    0, 0, 0, 55, 0, 0, 12, 146, 0, 16, 0, 0, 0, 0, 0, 6, 0, 16, 0, 3, 0, 0, 0, 166, 14, 16, 0, 4,
++    0, 0, 0, 2, 64, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 31, 0, 0, 3, 26, 0, 16,
++    0, 1, 0, 0, 0, 35, 0, 0, 14, 242, 0, 16, 0, 6, 0, 0, 0, 6, 0, 2, 0, 2, 64, 0, 0, 4, 0, 0, 0, 4,
++    0, 0, 0, 4, 0, 0, 0, 4, 0, 0, 0, 2, 64, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 2, 0, 0, 0, 3, 0, 0, 0,
++    83, 0, 0, 7, 114, 0, 16, 0, 6, 0, 0, 0, 6, 0, 16, 0, 0, 0, 0, 0, 70, 2, 16, 0, 6, 0, 0, 0, 30,
++    0, 0, 7, 242, 0, 16, 0, 6, 0, 0, 0, 6, 0, 16, 0, 2, 0, 0, 0, 70, 14, 16, 0, 6, 0, 0, 0, 30, 0,
++    0, 8, 242, 0, 16, 0, 5, 0, 0, 0, 86, 5, 16, 128, 65, 0, 0, 0, 0, 0, 0, 0, 118, 8, 16, 0, 6, 0,
++    0, 0, 54, 0, 0, 5, 114, 0, 16, 0, 2, 0, 0, 0, 118, 14, 16, 0, 5, 0, 0, 0, 18, 0, 0, 1, 30, 0,
++    0, 10, 242, 0, 16, 0, 5, 0, 0, 0, 6, 0, 16, 0, 2, 0, 0, 0, 2, 64, 0, 0, 3, 0, 0, 0, 1, 0, 0, 0,
++    0, 0, 0, 0, 2, 0, 0, 0, 54, 0, 0, 5, 114, 0, 16, 0, 2, 0, 0, 0, 118, 14, 16, 0, 5, 0, 0, 0, 21,
++    0, 0, 1, 31, 0, 0, 3, 58, 0, 16, 0, 1, 0, 0, 0, 83, 0, 0, 6, 18, 0, 16, 0, 0, 0, 0, 0, 58, 0,
++    16, 0, 0, 0, 0, 0, 26, 0, 2, 0, 30, 0, 0, 7, 18, 0, 16, 0, 0, 0, 0, 0, 10, 0, 16, 0, 0, 0, 0,
++    0, 26, 0, 2, 128, 65, 0, 0, 0, 30, 0, 0, 7, 130, 0, 16, 0, 2, 0, 0, 0, 10, 0, 16, 0, 0, 0, 0,
++    0, 58, 0, 16, 0, 2, 0, 0, 0, 21, 0, 0, 1, 138, 0, 0, 17, 146, 0, 16, 0, 0, 0, 0, 0, 2, 64, 0,
++    0, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 2, 64, 0, 0, 28, 0, 0, 0, 0, 0, 0, 0, 0, 0,
++    0, 0, 10, 0, 0, 0, 246, 131, 48, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 31, 0, 0, 3, 58, 0, 16,
++    0, 0, 0, 0, 0, 140, 0, 0, 11, 18, 0, 16, 0, 1, 0, 0, 0, 1, 64, 0, 0, 1, 0, 0, 0, 1, 64, 0, 0,
++    1, 0, 0, 0, 42, 0, 16, 0, 2, 0, 0, 0, 1, 64, 0, 0, 0, 0, 0, 0, 140, 0, 0, 11, 18, 0, 16, 0, 1,
++    0, 0, 0, 1, 64, 0, 0, 1, 0, 0, 0, 1, 64, 0, 0, 0, 0, 0, 0, 58, 0, 16, 0, 2, 0, 0, 0, 10, 0, 16,
++    0, 1, 0, 0, 0, 85, 0, 0, 10, 50, 0, 16, 0, 6, 0, 0, 0, 230, 10, 16, 0, 2, 0, 0, 0, 2, 64, 0, 0,
++    1, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 18, 0, 0, 1, 54, 0, 0, 5, 50, 0, 16, 0, 6, 0,
++    0, 0, 230, 10, 16, 0, 2, 0, 0, 0, 54, 0, 0, 5, 18, 0, 16, 0, 1, 0, 0, 0, 10, 0, 16, 0, 0, 0, 0,
++    0, 21, 0, 0, 1, 80, 0, 0, 7, 66, 0, 16, 0, 1, 0, 0, 0, 1, 64, 0, 0, 3, 0, 0, 0, 10, 0, 16, 0,
++    1, 0, 0, 0, 32, 0, 0, 7, 66, 0, 16, 0, 2, 0, 0, 0, 10, 0, 16, 0, 1, 0, 0, 0, 1, 64, 0, 0, 5, 0,
++    0, 0, 1, 0, 0, 7, 66, 0, 16, 0, 2, 0, 0, 0, 42, 0, 16, 0, 2, 0, 0, 0, 1, 64, 0, 0, 2, 0, 0, 0,
++    55, 0, 0, 9, 18, 0, 16, 0, 1, 0, 0, 0, 42, 0, 16, 0, 1, 0, 0, 0, 10, 0, 16, 0, 1, 0, 0, 0, 42,
++    0, 16, 0, 2, 0, 0, 0, 85, 0, 0, 7, 66, 0, 16, 0, 1, 0, 0, 0, 10, 0, 16, 0, 1, 0, 0, 0, 1, 64,
++    0, 0, 1, 0, 0, 0, 140, 0, 0, 11, 18, 0, 16, 0, 1, 0, 0, 0, 1, 64, 0, 0, 1, 0, 0, 0, 1, 64, 0,
++    0, 1, 0, 0, 0, 10, 0, 16, 0, 1, 0, 0, 0, 1, 64, 0, 0, 0, 0, 0, 0, 30, 0, 0, 7, 18, 0, 16, 0, 1,
++    0, 0, 0, 10, 0, 16, 0, 1, 0, 0, 0, 42, 0, 16, 0, 1, 0, 0, 0, 54, 0, 0, 5, 66, 0, 16, 0, 6, 0,
++    0, 0, 1, 64, 0, 0, 0, 0, 0, 0, 46, 0, 0, 10, 66, 0, 16, 0, 1, 0, 0, 0, 70, 10, 16, 0, 6, 0, 0,
++    0, 150, 124, 32, 0, 0, 0, 0, 0, 0, 0, 0, 0, 10, 0, 16, 0, 1, 0, 0, 0, 56, 0, 0, 7, 66, 0, 16,
++    0, 1, 0, 0, 0, 42, 0, 16, 0, 1, 0, 0, 0, 1, 64, 0, 0, 255, 255, 127, 75, 64, 0, 0, 5, 66, 0,
++    16, 0, 1, 0, 0, 0, 42, 0, 16, 0, 1, 0, 0, 0, 28, 0, 0, 5, 66, 0, 16, 0, 1, 0, 0, 0, 42, 0, 16,
++    0, 1, 0, 0, 0, 41, 0, 0, 7, 66, 0, 16, 0, 1, 0, 0, 0, 42, 0, 16, 0, 1, 0, 0, 0, 1, 64, 0, 0, 8,
++    0, 0, 0, 46, 0, 0, 10, 18, 0, 16, 0, 1, 0, 0, 0, 70, 10, 16, 0, 6, 0, 0, 0, 22, 126, 32, 0, 1,
++    0, 0, 0, 1, 0, 0, 0, 10, 0, 16, 0, 1, 0, 0, 0, 60, 0, 0, 7, 18, 0, 16, 0, 6, 0, 0, 0, 10, 0,
++    16, 0, 1, 0, 0, 0, 42, 0, 16, 0, 1, 0, 0, 0, 31, 0, 0, 3, 58, 0, 16, 0, 0, 0, 0, 0, 140, 0, 0,
++    11, 18, 0, 16, 0, 1, 0, 0, 0, 1, 64, 0, 0, 1, 0, 0, 0, 1, 64, 0, 0, 1, 0, 0, 0, 26, 0, 16, 0,
++    2, 0, 0, 0, 1, 64, 0, 0, 0, 0, 0, 0, 140, 0, 0, 11, 18, 0, 16, 0, 1, 0, 0, 0, 1, 64, 0, 0, 1,
++    0, 0, 0, 1, 64, 0, 0, 0, 0, 0, 0, 58, 0, 16, 0, 2, 0, 0, 0, 10, 0, 16, 0, 1, 0, 0, 0, 85, 0, 0,
++    10, 50, 0, 16, 0, 7, 0, 0, 0, 214, 5, 16, 0, 2, 0, 0, 0, 2, 64, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0,
++    0, 0, 0, 0, 0, 0, 0, 0, 18, 0, 0, 1, 54, 0, 0, 5, 50, 0, 16, 0, 7, 0, 0, 0, 214, 5, 16, 0, 2,
++    0, 0, 0, 54, 0, 0, 5, 18, 0, 16, 0, 1, 0, 0, 0, 10, 0, 16, 0, 0, 0, 0, 0, 21, 0, 0, 1, 80, 0,
++    0, 7, 66, 0, 16, 0, 1, 0, 0, 0, 1, 64, 0, 0, 3, 0, 0, 0, 10, 0, 16, 0, 1, 0, 0, 0, 32, 0, 0, 7,
++    34, 0, 16, 0, 2, 0, 0, 0, 10, 0, 16, 0, 1, 0, 0, 0, 1, 64, 0, 0, 5, 0, 0, 0, 1, 0, 0, 7, 34, 0,
++    16, 0, 2, 0, 0, 0, 26, 0, 16, 0, 2, 0, 0, 0, 1, 64, 0, 0, 2, 0, 0, 0, 55, 0, 0, 9, 18, 0, 16,
++    0, 1, 0, 0, 0, 42, 0, 16, 0, 1, 0, 0, 0, 10, 0, 16, 0, 1, 0, 0, 0, 26, 0, 16, 0, 2, 0, 0, 0,
++    85, 0, 0, 7, 66, 0, 16, 0, 1, 0, 0, 0, 10, 0, 16, 0, 1, 0, 0, 0, 1, 64, 0, 0, 1, 0, 0, 0, 140,
++    0, 0, 11, 18, 0, 16, 0, 1, 0, 0, 0, 1, 64, 0, 0, 1, 0, 0, 0, 1, 64, 0, 0, 1, 0, 0, 0, 10, 0,
++    16, 0, 1, 0, 0, 0, 1, 64, 0, 0, 0, 0, 0, 0, 30, 0, 0, 7, 18, 0, 16, 0, 1, 0, 0, 0, 10, 0, 16,
++    0, 1, 0, 0, 0, 42, 0, 16, 0, 1, 0, 0, 0, 54, 0, 0, 5, 66, 0, 16, 0, 7, 0, 0, 0, 1, 64, 0, 0, 0,
++    0, 0, 0, 46, 0, 0, 10, 66, 0, 16, 0, 1, 0, 0, 0, 70, 10, 16, 0, 7, 0, 0, 0, 150, 124, 32, 0, 0,
++    0, 0, 0, 0, 0, 0, 0, 10, 0, 16, 0, 1, 0, 0, 0, 56, 0, 0, 7, 66, 0, 16, 0, 1, 0, 0, 0, 42, 0,
++    16, 0, 1, 0, 0, 0, 1, 64, 0, 0, 255, 255, 127, 75, 64, 0, 0, 5, 66, 0, 16, 0, 1, 0, 0, 0, 42,
++    0, 16, 0, 1, 0, 0, 0, 28, 0, 0, 5, 66, 0, 16, 0, 1, 0, 0, 0, 42, 0, 16, 0, 1, 0, 0, 0, 41, 0,
++    0, 7, 66, 0, 16, 0, 1, 0, 0, 0, 42, 0, 16, 0, 1, 0, 0, 0, 1, 64, 0, 0, 8, 0, 0, 0, 46, 0, 0,
++    10, 18, 0, 16, 0, 1, 0, 0, 0, 70, 10, 16, 0, 7, 0, 0, 0, 22, 126, 32, 0, 1, 0, 0, 0, 1, 0, 0,
++    0, 10, 0, 16, 0, 1, 0, 0, 0, 60, 0, 0, 7, 34, 0, 16, 0, 6, 0, 0, 0, 10, 0, 16, 0, 1, 0, 0, 0,
++    42, 0, 16, 0, 1, 0, 0, 0, 31, 0, 0, 3, 58, 0, 16, 0, 0, 0, 0, 0, 140, 0, 0, 11, 18, 0, 16, 0,
++    1, 0, 0, 0, 1, 64, 0, 0, 1, 0, 0, 0, 1, 64, 0, 0, 1, 0, 0, 0, 10, 0, 16, 0, 2, 0, 0, 0, 1, 64,
++    0, 0, 0, 0, 0, 0, 140, 0, 0, 11, 18, 0, 16, 0, 1, 0, 0, 0, 1, 64, 0, 0, 1, 0, 0, 0, 1, 64, 0,
++    0, 0, 0, 0, 0, 58, 0, 16, 0, 2, 0, 0, 0, 10, 0, 16, 0, 1, 0, 0, 0, 85, 0, 0, 10, 50, 0, 16, 0,
++    7, 0, 0, 0, 198, 0, 16, 0, 2, 0, 0, 0, 2, 64, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0,
++    0, 0, 18, 0, 0, 1, 54, 0, 0, 5, 50, 0, 16, 0, 7, 0, 0, 0, 198, 0, 16, 0, 2, 0, 0, 0, 54, 0, 0,
++    5, 18, 0, 16, 0, 1, 0, 0, 0, 10, 0, 16, 0, 0, 0, 0, 0, 21, 0, 0, 1, 80, 0, 0, 7, 66, 0, 16, 0,
++    1, 0, 0, 0, 1, 64, 0, 0, 3, 0, 0, 0, 10, 0, 16, 0, 1, 0, 0, 0, 32, 0, 0, 7, 18, 0, 16, 0, 2, 0,
++    0, 0, 10, 0, 16, 0, 1, 0, 0, 0, 1, 64, 0, 0, 5, 0, 0, 0, 1, 0, 0, 7, 18, 0, 16, 0, 2, 0, 0, 0,
++    10, 0, 16, 0, 2, 0, 0, 0, 1, 64, 0, 0, 2, 0, 0, 0, 55, 0, 0, 9, 18, 0, 16, 0, 1, 0, 0, 0, 42,
++    0, 16, 0, 1, 0, 0, 0, 10, 0, 16, 0, 1, 0, 0, 0, 10, 0, 16, 0, 2, 0, 0, 0, 85, 0, 0, 7, 66, 0,
++    16, 0, 1, 0, 0, 0, 10, 0, 16, 0, 1, 0, 0, 0, 1, 64, 0, 0, 1, 0, 0, 0, 140, 0, 0, 11, 18, 0, 16,
++    0, 1, 0, 0, 0, 1, 64, 0, 0, 1, 0, 0, 0, 1, 64, 0, 0, 1, 0, 0, 0, 10, 0, 16, 0, 1, 0, 0, 0, 1,
++    64, 0, 0, 0, 0, 0, 0, 30, 0, 0, 7, 18, 0, 16, 0, 1, 0, 0, 0, 10, 0, 16, 0, 1, 0, 0, 0, 42, 0,
++    16, 0, 1, 0, 0, 0, 54, 0, 0, 5, 66, 0, 16, 0, 7, 0, 0, 0, 1, 64, 0, 0, 0, 0, 0, 0, 46, 0, 0,
++    10, 66, 0, 16, 0, 1, 0, 0, 0, 70, 10, 16, 0, 7, 0, 0, 0, 150, 124, 32, 0, 0, 0, 0, 0, 0, 0, 0,
++    0, 10, 0, 16, 0, 1, 0, 0, 0, 56, 0, 0, 7, 66, 0, 16, 0, 1, 0, 0, 0, 42, 0, 16, 0, 1, 0, 0, 0,
++    1, 64, 0, 0, 255, 255, 127, 75, 64, 0, 0, 5, 66, 0, 16, 0, 1, 0, 0, 0, 42, 0, 16, 0, 1, 0, 0,
++    0, 28, 0, 0, 5, 66, 0, 16, 0, 1, 0, 0, 0, 42, 0, 16, 0, 1, 0, 0, 0, 41, 0, 0, 7, 66, 0, 16, 0,
++    1, 0, 0, 0, 42, 0, 16, 0, 1, 0, 0, 0, 1, 64, 0, 0, 8, 0, 0, 0, 46, 0, 0, 10, 18, 0, 16, 0, 1,
++    0, 0, 0, 70, 10, 16, 0, 7, 0, 0, 0, 22, 126, 32, 0, 1, 0, 0, 0, 1, 0, 0, 0, 10, 0, 16, 0, 1, 0,
++    0, 0, 60, 0, 0, 7, 66, 0, 16, 0, 6, 0, 0, 0, 10, 0, 16, 0, 1, 0, 0, 0, 42, 0, 16, 0, 1, 0, 0,
++    0, 31, 0, 0, 3, 58, 0, 16, 0, 0, 0, 0, 0, 140, 0, 0, 11, 130, 0, 16, 0, 0, 0, 0, 0, 1, 64, 0,
++    0, 1, 0, 0, 0, 1, 64, 0, 0, 1, 0, 0, 0, 10, 0, 16, 0, 5, 0, 0, 0, 1, 64, 0, 0, 0, 0, 0, 0, 140,
++    0, 0, 11, 18, 0, 16, 0, 0, 0, 0, 0, 1, 64, 0, 0, 1, 0, 0, 0, 1, 64, 0, 0, 0, 0, 0, 0, 58, 0,
++    16, 0, 2, 0, 0, 0, 58, 0, 16, 0, 0, 0, 0, 0, 54, 0, 0, 5, 66, 0, 16, 0, 5, 0, 0, 0, 58, 0, 16,
++    0, 2, 0, 0, 0, 85, 0, 0, 10, 50, 0, 16, 0, 5, 0, 0, 0, 134, 0, 16, 0, 5, 0, 0, 0, 2, 64, 0, 0,
++    1, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 18, 0, 0, 1, 54, 0, 0, 5, 34, 0, 16, 0, 5, 0,
++    0, 0, 58, 0, 16, 0, 2, 0, 0, 0, 21, 0, 0, 1, 80, 0, 0, 7, 130, 0, 16, 0, 0, 0, 0, 0, 1, 64, 0,
++    0, 3, 0, 0, 0, 10, 0, 16, 0, 0, 0, 0, 0, 32, 0, 0, 7, 18, 0, 16, 0, 1, 0, 0, 0, 10, 0, 16, 0,
++    0, 0, 0, 0, 1, 64, 0, 0, 5, 0, 0, 0, 1, 0, 0, 7, 18, 0, 16, 0, 1, 0, 0, 0, 10, 0, 16, 0, 1, 0,
++    0, 0, 1, 64, 0, 0, 2, 0, 0, 0, 55, 0, 0, 9, 18, 0, 16, 0, 0, 0, 0, 0, 58, 0, 16, 0, 0, 0, 0, 0,
++    10, 0, 16, 0, 0, 0, 0, 0, 10, 0, 16, 0, 1, 0, 0, 0, 85, 0, 0, 7, 130, 0, 16, 0, 0, 0, 0, 0, 10,
++    0, 16, 0, 0, 0, 0, 0, 1, 64, 0, 0, 1, 0, 0, 0, 140, 0, 0, 11, 18, 0, 16, 0, 0, 0, 0, 0, 1, 64,
++    0, 0, 1, 0, 0, 0, 1, 64, 0, 0, 1, 0, 0, 0, 10, 0, 16, 0, 0, 0, 0, 0, 1, 64, 0, 0, 0, 0, 0, 0,
++    30, 0, 0, 7, 18, 0, 16, 0, 0, 0, 0, 0, 10, 0, 16, 0, 0, 0, 0, 0, 58, 0, 16, 0, 0, 0, 0, 0, 54,
++    0, 0, 5, 66, 0, 16, 0, 5, 0, 0, 0, 1, 64, 0, 0, 0, 0, 0, 0, 46, 0, 0, 10, 130, 0, 16, 0, 0, 0,
++    0, 0, 70, 10, 16, 0, 5, 0, 0, 0, 150, 115, 32, 0, 0, 0, 0, 0, 0, 0, 0, 0, 10, 0, 16, 0, 0, 0,
++    0, 0, 56, 0, 0, 7, 130, 0, 16, 0, 0, 0, 0, 0, 58, 0, 16, 0, 0, 0, 0, 0, 1, 64, 0, 0, 255, 255,
++    127, 75, 64, 0, 0, 5, 130, 0, 16, 0, 0, 0, 0, 0, 58, 0, 16, 0, 0, 0, 0, 0, 28, 0, 0, 5, 130, 0,
++    16, 0, 0, 0, 0, 0, 58, 0, 16, 0, 0, 0, 0, 0, 41, 0, 0, 7, 130, 0, 16, 0, 0, 0, 0, 0, 58, 0, 16,
++    0, 0, 0, 0, 0, 1, 64, 0, 0, 8, 0, 0, 0, 46, 0, 0, 10, 18, 0, 16, 0, 0, 0, 0, 0, 70, 10, 16, 0,
++    5, 0, 0, 0, 22, 126, 32, 0, 1, 0, 0, 0, 1, 0, 0, 0, 10, 0, 16, 0, 0, 0, 0, 0, 60, 0, 0, 7, 130,
++    0, 16, 0, 6, 0, 0, 0, 10, 0, 16, 0, 0, 0, 0, 0, 58, 0, 16, 0, 0, 0, 0, 0, 32, 0, 0, 10, 114, 0,
++    16, 0, 2, 0, 0, 0, 86, 5, 16, 0, 3, 0, 0, 0, 2, 64, 0, 0, 1, 0, 0, 0, 2, 0, 0, 0, 3, 0, 0, 0,
++    0, 0, 0, 0, 60, 0, 0, 7, 146, 0, 16, 0, 0, 0, 0, 0, 86, 9, 16, 0, 2, 0, 0, 0, 6, 4, 16, 0, 2,
++    0, 0, 0, 31, 0, 4, 3, 10, 0, 16, 0, 0, 0, 0, 0, 41, 0, 0, 10, 242, 0, 16, 0, 2, 0, 0, 0, 70,
++    14, 16, 0, 6, 0, 0, 0, 2, 64, 0, 0, 8, 0, 0, 0, 8, 0, 0, 0, 8, 0, 0, 0, 8, 0, 0, 0, 1, 0, 0,
++    10, 242, 0, 16, 0, 2, 0, 0, 0, 70, 14, 16, 0, 2, 0, 0, 0, 2, 64, 0, 0, 0, 255, 0, 255, 0, 255,
++    0, 255, 0, 255, 0, 255, 0, 255, 0, 255, 85, 0, 0, 10, 242, 0, 16, 0, 5, 0, 0, 0, 70, 14, 16, 0,
++    6, 0, 0, 0, 2, 64, 0, 0, 8, 0, 0, 0, 8, 0, 0, 0, 8, 0, 0, 0, 8, 0, 0, 0, 1, 0, 0, 10, 242, 0,
++    16, 0, 5, 0, 0, 0, 70, 14, 16, 0, 5, 0, 0, 0, 2, 64, 0, 0, 255, 0, 255, 0, 255, 0, 255, 0, 255,
++    0, 255, 0, 255, 0, 255, 0, 30, 0, 0, 7, 242, 0, 16, 0, 6, 0, 0, 0, 70, 14, 16, 0, 2, 0, 0, 0,
++    70, 14, 16, 0, 5, 0, 0, 0, 21, 0, 0, 1, 31, 0, 4, 3, 58, 0, 16, 0, 0, 0, 0, 0, 85, 0, 0, 10,
++    242, 0, 16, 0, 2, 0, 0, 0, 70, 14, 16, 0, 6, 0, 0, 0, 2, 64, 0, 0, 16, 0, 0, 0, 16, 0, 0, 0,
++    16, 0, 0, 0, 16, 0, 0, 0, 140, 0, 0, 17, 242, 0, 16, 0, 6, 0, 0, 0, 2, 64, 0, 0, 16, 0, 0, 0,
++    16, 0, 0, 0, 16, 0, 0, 0, 16, 0, 0, 0, 2, 64, 0, 0, 16, 0, 0, 0, 16, 0, 0, 0, 16, 0, 0, 0, 16,
++    0, 0, 0, 70, 14, 16, 0, 6, 0, 0, 0, 70, 14, 16, 0, 2, 0, 0, 0, 21, 0, 0, 1, 30, 0, 0, 7, 50, 0,
++    16, 0, 0, 0, 0, 0, 150, 5, 16, 0, 0, 0, 0, 0, 214, 5, 16, 0, 1, 0, 0, 0, 85, 0, 0, 12, 194, 0,
++    16, 0, 0, 0, 0, 0, 246, 143, 48, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 64, 0, 0, 0, 0, 0,
++    0, 0, 0, 0, 0, 20, 0, 0, 0, 24, 0, 0, 0, 140, 0, 0, 20, 194, 0, 16, 0, 0, 0, 0, 0, 2, 64, 0, 0,
++    0, 0, 0, 0, 0, 0, 0, 0, 4, 0, 0, 0, 4, 0, 0, 0, 2, 64, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3, 0, 0,
++    0, 3, 0, 0, 0, 166, 14, 16, 0, 0, 0, 0, 0, 2, 64, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
++    0, 0, 0, 35, 0, 0, 9, 98, 0, 16, 0, 0, 0, 0, 0, 166, 11, 16, 0, 0, 0, 0, 0, 6, 1, 16, 0, 4, 0,
++    0, 0, 6, 1, 16, 0, 0, 0, 0, 0, 85, 0, 0, 7, 18, 0, 16, 0, 0, 0, 0, 0, 26, 0, 16, 0, 0, 0, 0, 0,
++    1, 64, 0, 0, 2, 0, 0, 0, 78, 0, 0, 8, 114, 0, 16, 0, 1, 0, 0, 0, 0, 208, 0, 0, 134, 2, 16, 0,
++    0, 0, 0, 0, 70, 1, 16, 0, 4, 0, 0, 0, 35, 0, 0, 10, 50, 0, 16, 0, 0, 0, 0, 0, 134, 0, 16, 128,
++    65, 0, 0, 0, 1, 0, 0, 0, 70, 0, 16, 0, 4, 0, 0, 0, 134, 0, 16, 0, 0, 0, 0, 0, 138, 0, 0, 15,
++    194, 0, 16, 0, 0, 0, 0, 0, 2, 64, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 27, 0, 0, 0, 29, 0, 0, 0, 2,
++    64, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3, 0, 0, 0, 1, 0, 0, 0, 6, 0, 16, 0, 1, 0, 0, 0, 85, 0, 0,
++    10, 50, 0, 16, 0, 2, 0, 0, 0, 166, 10, 16, 0, 1, 0, 0, 0, 2, 64, 0, 0, 5, 0, 0, 0, 2, 0, 0, 0,
++    0, 0, 0, 0, 0, 0, 0, 0, 35, 0, 0, 9, 66, 0, 16, 0, 0, 0, 0, 0, 10, 0, 16, 0, 2, 0, 0, 0, 42, 0,
++    16, 0, 3, 0, 0, 0, 42, 0, 16, 0, 0, 0, 0, 0, 41, 0, 0, 10, 178, 0, 16, 0, 1, 0, 0, 0, 70, 8,
++    16, 0, 1, 0, 0, 0, 2, 64, 0, 0, 2, 0, 0, 0, 5, 0, 0, 0, 0, 0, 0, 0, 7, 0, 0, 0, 1, 0, 0, 10,
++    162, 0, 16, 0, 1, 0, 0, 0, 86, 13, 16, 0, 1, 0, 0, 0, 2, 64, 0, 0, 0, 0, 0, 0, 192, 1, 0, 0, 0,
++    0, 0, 0, 0, 8, 0, 0, 140, 0, 0, 11, 18, 0, 16, 0, 2, 0, 0, 0, 1, 64, 0, 0, 3, 0, 0, 0, 1, 64,
++    0, 0, 3, 0, 0, 0, 10, 0, 16, 0, 1, 0, 0, 0, 26, 0, 16, 0, 1, 0, 0, 0, 140, 0, 0, 11, 18, 0, 16,
++    0, 2, 0, 0, 0, 1, 64, 0, 0, 23, 0, 0, 0, 1, 64, 0, 0, 9, 0, 0, 0, 42, 0, 16, 0, 0, 0, 0, 0, 10,
++    0, 16, 0, 2, 0, 0, 0, 140, 0, 0, 11, 66, 0, 16, 0, 1, 0, 0, 0, 1, 64, 0, 0, 1, 0, 0, 0, 1, 64,
++    0, 0, 4, 0, 0, 0, 42, 0, 16, 0, 1, 0, 0, 0, 1, 64, 0, 0, 0, 0, 0, 0, 30, 0, 0, 7, 18, 0, 16, 0,
++    2, 0, 0, 0, 10, 0, 16, 0, 2, 0, 0, 0, 42, 0, 16, 0, 1, 0, 0, 0, 41, 0, 0, 10, 194, 0, 16, 0, 2,
++    0, 0, 0, 86, 5, 16, 0, 1, 0, 0, 0, 2, 64, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3, 0, 0, 0, 2, 0, 0, 0,
++    140, 0, 0, 17, 50, 0, 16, 0, 1, 0, 0, 0, 2, 64, 0, 0, 3, 0, 0, 0, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0,
++    0, 0, 2, 64, 0, 0, 6, 0, 0, 0, 5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 6, 0, 16, 0, 1, 0, 0, 0,
++    230, 10, 16, 0, 2, 0, 0, 0, 140, 0, 0, 17, 50, 0, 16, 0, 1, 0, 0, 0, 2, 64, 0, 0, 23, 0, 0, 0,
++    23, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 64, 0, 0, 12, 0, 0, 0, 11, 0, 0, 0, 0, 0, 0, 0, 0, 0,
++    0, 0, 166, 10, 16, 0, 0, 0, 0, 0, 70, 0, 16, 0, 1, 0, 0, 0, 35, 0, 0, 12, 50, 0, 16, 0, 1, 0,
++    0, 0, 166, 10, 16, 0, 1, 0, 0, 0, 2, 64, 0, 0, 8, 0, 0, 0, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
++    70, 0, 16, 0, 1, 0, 0, 0, 140, 0, 0, 11, 66, 0, 16, 0, 0, 0, 0, 0, 1, 64, 0, 0, 12, 0, 0, 0, 1,
++    64, 0, 0, 0, 0, 0, 0, 58, 0, 16, 0, 1, 0, 0, 0, 10, 0, 16, 0, 1, 0, 0, 0, 1, 0, 0, 7, 18, 0,
++    16, 0, 1, 0, 0, 0, 26, 0, 16, 0, 1, 0, 0, 0, 1, 64, 0, 0, 0, 7, 0, 0, 30, 0, 0, 7, 66, 0, 16,
++    0, 0, 0, 0, 0, 42, 0, 16, 0, 0, 0, 0, 0, 10, 0, 16, 0, 1, 0, 0, 0, 1, 0, 0, 7, 18, 0, 16, 0, 1,
++    0, 0, 0, 26, 0, 16, 0, 2, 0, 0, 0, 1, 64, 0, 0, 2, 0, 0, 0, 30, 0, 0, 7, 130, 0, 16, 0, 0, 0,
++    0, 0, 58, 0, 16, 0, 0, 0, 0, 0, 10, 0, 16, 0, 1, 0, 0, 0, 140, 0, 0, 11, 130, 0, 16, 0, 0, 0,
++    0, 0, 1, 64, 0, 0, 2, 0, 0, 0, 1, 64, 0, 0, 6, 0, 0, 0, 58, 0, 16, 0, 0, 0, 0, 0, 1, 64, 0, 0,
++    0, 0, 0, 0, 30, 0, 0, 7, 66, 0, 16, 0, 0, 0, 0, 0, 42, 0, 16, 0, 0, 0, 0, 0, 58, 0, 16, 0, 0,
++    0, 0, 0, 140, 0, 0, 11, 66, 0, 16, 0, 0, 0, 0, 0, 1, 64, 0, 0, 6, 0, 0, 0, 1, 64, 0, 0, 0, 0,
++    0, 0, 10, 0, 16, 0, 2, 0, 0, 0, 42, 0, 16, 0, 0, 0, 0, 0, 85, 0, 0, 7, 66, 0, 16, 0, 0, 0, 0,
++    0, 42, 0, 16, 0, 0, 0, 0, 0, 1, 64, 0, 0, 4, 0, 0, 0, 38, 0, 0, 8, 0, 208, 0, 0, 130, 0, 16, 0,
++    0, 0, 0, 0, 26, 0, 16, 0, 4, 0, 0, 0, 10, 0, 16, 0, 4, 0, 0, 0, 38, 0, 0, 8, 0, 208, 0, 0, 18,
++    0, 16, 0, 0, 0, 0, 0, 26, 0, 16, 0, 4, 0, 0, 0, 10, 0, 16, 0, 0, 0, 0, 0, 35, 0, 0, 9, 18, 0,
++    16, 0, 0, 0, 0, 0, 42, 0, 16, 0, 0, 0, 0, 0, 58, 0, 16, 0, 0, 0, 0, 0, 10, 0, 16, 0, 0, 0, 0,
++    0, 30, 0, 0, 7, 18, 0, 16, 0, 0, 0, 0, 0, 26, 0, 16, 0, 0, 0, 0, 0, 10, 0, 16, 0, 0, 0, 0, 0,
++    164, 0, 0, 8, 242, 224, 33, 0, 0, 0, 0, 0, 0, 0, 0, 0, 6, 0, 16, 0, 0, 0, 0, 0, 70, 14, 16, 0,
++    6, 0, 0, 0, 62, 0, 0, 1,
++};
+diff --git a/src/gpu/xenos/shaders/resolve_host.cs.hlsl b/src/gpu/xenos/shaders/resolve_host.cs.hlsl
+index 56f4db37..19f162ab 100644
+--- a/src/gpu/xenos/shaders/resolve_host.cs.hlsl
++++ b/src/gpu/xenos/shaders/resolve_host.cs.hlsl
+@@ -1,6 +1,9 @@
+ // Rex-Recomp: copies a host render target straight to a tiled 32bpp texture in the shared memory,
+ // without the round trip through the EDRAM buffer. Built with (fxc from the Windows SDK):
+ //   fxc /T cs_5_1 /O3 /Qstrip_reflect /Qstrip_debug /DRESOLVE_DEPTH=0|1 /DSOURCE_4X=0|1
++//       /DSCALED=0|1
++// SCALED is for draw resolution scaling. The destination is the scaled resolve memory then, bound
++// from the destination base, and all sizes and positions in the constants are in host pixels.
+ // Only for D24S8, and for 8_8_8_8 to 8_8_8_8, see D3D12RenderTargetCache::TryResolveCopyDirectly.
+ 
+ cbuffer ResolveHostConstants : register(b0) {
+@@ -94,8 +97,25 @@ uint GetTiledOffset2D(uint2 position, uint pitch_div_32) {
+     return;
+   }
+   uint2 source = pixel + uint2(source_origin & 0xFFFF, source_origin >> 16);
++#if SCALED
++  uint2 scale = (coordinate_info >> uint2(16, 19)) & 7;
++  uint2 origin = uint2(part_origin & 0xFFFF, part_origin >> 16);
++  // The half pixel offset leaves the first host column and row of the area not covered, repeat the
++  // first covered ones there.
++  uint2 fill = (edram_info & (1u << 29)) ? (scale >> 1) : 0;
++  uint4 source_x = source.x + uint4(0, 1, 2, 3);
++  [branch] if (origin.x == 0) {
++    source_x = source.x + max(pixel.x + uint4(0, 1, 2, 3), fill.x) - pixel.x;
++  }
++  if (origin.y == 0) {
++    source.y += max(pixel.y, fill.y) - pixel.y;
++  }
++  uint4 pixels = uint4(LoadPixel(uint2(source_x.x, source.y)), LoadPixel(uint2(source_x.y, source.y)),
++                       LoadPixel(uint2(source_x.z, source.y)), LoadPixel(uint2(source_x.w, source.y)));
++#else
+   uint4 pixels = uint4(LoadPixel(source), LoadPixel(source + uint2(1, 0)),
+                        LoadPixel(source + uint2(2, 0)), LoadPixel(source + uint2(3, 0)));
++#endif
+   uint endian = dest_info & 7;
+   if (endian == 1 || endian == 2) {
+     pixels = ((pixels & 0x00FF00FF) << 8) | ((pixels >> 8) & 0x00FF00FF);
+@@ -103,8 +123,20 @@ uint GetTiledOffset2D(uint2 position, uint pitch_div_32) {
+   if (endian == 2 || endian == 3) {
+     pixels = (pixels << 16) | (pixels >> 16);
+   }
++#if SCALED
++  // Every 4x1 guest pixels are a run of scale.x * scale.y elements of 4x1 host pixels, in columns.
++  uint2 dest_position =
++      (pixel + origin + (((dest_coordinate_info >> uint2(20, 24)) & 0xF) << 3) * scale) >>
++      uint2(2, 0);
++  uint2 dest_guest = dest_position / scale;
++  uint2 dest_host = dest_position - dest_guest * scale;
++  dest_guest.x <<= 2;
++  dest[(GetTiledOffset2D(dest_guest, dest_coordinate_info & 0x3FF) >> 4) * (scale.x * scale.y) +
++       dest_host.x * scale.y + dest_host.y] = pixels;
++#else
+   uint2 dest_position =
+       pixel + uint2(part_origin & 0xFFFF, part_origin >> 16) +
+       (((dest_coordinate_info >> uint2(20, 24)) & 0xF) << 3);
+   dest[(dest_base + GetTiledOffset2D(dest_position, dest_coordinate_info & 0x3FF)) >> 4] = pixels;
++#endif
+ }
