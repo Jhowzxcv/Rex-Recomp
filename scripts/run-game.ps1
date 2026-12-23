@@ -29,6 +29,9 @@
 .PARAMETER Exe       Executável a rodar no lugar do build de -Config (comparar builds; bench.ps1).
 .PARAMETER CaptureAt Segundos (desde o início) em que a janela é capturada em <pasta>/cap-NNN.png (-Hidden).
 
+.PARAMETER DumpFrozen  Com -Hidden e -CaptureAt: se duas capturas seguidas saem idênticas, a imagem parou;
+                     pede o dump de teste (D-017), que encerra o jogo, e anota "frozen" no run.json.
+
   Saída: o código de saída do jogo; 124 se encerrado por -Seconds.
 #>
 [CmdletBinding()]
@@ -47,6 +50,7 @@ param(
     [int] $Adapter = -1,
     [uint64] $Affinity = 0,
     [int[]] $CaptureAt = @(),
+    [switch] $DumpFrozen,
     [string] $Exe
 )
 
@@ -92,6 +96,12 @@ if ($Live) {
     $env:GENREX_INPUT_LIVE = $liveFile
     Write-Host "ao vivo: $liveFile (comandos: scripts/pad.ps1)"
 }
+if ($DumpFrozen -and -not $Live) {
+    $liveFile = Join-Path $runDir 'ao-vivo.txt'
+    $previousLive = $env:GENREX_INPUT_LIVE
+    Set-Content -LiteralPath $liveFile -Value $null -NoNewline
+    $env:GENREX_INPUT_LIVE = $liveFile
+}
 if ($InputScript -or $Live -or $Hidden) {
     $gameArgs += @('--hid.drivers=script', '--hid.background_input=true')
 }
@@ -113,7 +123,10 @@ if ($Hidden) {
     $p = Start-Process -FilePath $exe -ArgumentList $argLine -WorkingDirectory $Root -PassThru `
         -RedirectStandardOutput (Join-Path $runDir 'stdout.txt') -RedirectStandardError (Join-Path $runDir 'stderr.txt')
 }
+if ($DumpFrozen -and -not $Live) { $env:GENREX_INPUT_LIVE = $previousLive }   # não vaza para a próxima execução
 $timedOut = $false
+$frozen = $null
+$lastHash = $null
 $captures = [Collections.Generic.Queue[int]]::new([int[]]@($CaptureAt | Sort-Object))
 while (-not $p.WaitForExit(250)) {
     $elapsed = ((Get-Date) - $t0).TotalSeconds
@@ -121,6 +134,13 @@ while (-not $p.WaitForExit(250)) {
         $at = $captures.Dequeue()
         $file = Join-Path $runDir ('cap-{0:D3}.png' -f $at)
         Write-Host "captura ${at}s: $([GenRex.HiddenDesktop]::Capture($p.Id, $file))"
+        $hash = if (Test-Path -LiteralPath $file) { (Get-FileHash -LiteralPath $file).Hash }
+        if ($DumpFrozen -and $hash -and $hash -eq $lastHash -and -not $frozen) {
+            $frozen = $at
+            Write-Host "imagem parada desde a captura anterior a ${at}s: pedindo o dump"
+            Add-Content -LiteralPath $liveFile -Value 'crash'
+        }
+        $lastHash = $hash
     }
     if ($Seconds -gt 0 -and $elapsed -ge $Seconds) {
         $timedOut = $true
@@ -135,7 +155,7 @@ $secs = [Math]::Round(((Get-Date) - $t0).TotalSeconds, 1)
 
 $logs = Get-ChildItem -LiteralPath $runDir -File -Filter *.log -ErrorAction SilentlyContinue
 $summary = [ordered]@{
-    started = $t0.ToString('s'); seconds = $secs; exit_code = $code; timed_out = $timedOut
+    started = $t0.ToString('s'); seconds = $secs; exit_code = $code; timed_out = $timedOut; frozen = $frozen
     config = $Config; exe = $exe; args = $gameArgs; logs = @($logs.Name)
 }
 $summary | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $runDir 'run.json') -Encoding utf8
@@ -154,6 +174,8 @@ $unimpl = @($text | Where-Object { $_ -match 'unimplemented: ' } | ForEach-Objec
 $errs = @($text | Where-Object { $_ -match '^\S+ \S+ [EC] ' } | ForEach-Object { ($_ -replace '^\S+ \S+ ', '') -replace ' t\d+ ', ' ' -replace '0x[0-9A-Fa-f]+', '#' } | Sort-Object -Unique)
 $report = [ordered]@{ crashed = [bool]$crash.Count; crash_lines = $crash | Select-Object -First 6; unimplemented = $unimpl; errors = $errs | Select-Object -First 30 }
 $summary.diagnostics = $report
+# Um crash de verdade também deixa a janela parada, mas aí o jogo não atende o pedido de dump.
+if (-not ($text -match 'crash de teste pedido')) { $summary.frozen = $null }
 $summary | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath (Join-Path $runDir 'run.json') -Encoding utf8
 if ($crash.Count) { Write-Host "[CRASH] $($crash[0..([Math]::Min(2,$crash.Count-1))] -join ' | ')" -ForegroundColor Red }
 if ($unimpl.Count) { Write-Host "chamadas não implementadas usadas: $($unimpl -join ', ')" }

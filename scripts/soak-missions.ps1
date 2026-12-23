@@ -47,7 +47,7 @@ function Invoke-SoakRun([string] $Mission, [string] $Script, [int] $Seconds, [in
     $run = @{ Config = 'Release'; Hidden = $true; Adapter = $Adapter; Affinity = $Affinity; InputScript = $Script
         Seconds = $Seconds; Saves = $saves; LogLevel = 'debug'
         Extra = $Extra + '--genrex.log_fps=10' + "--app.cache_root=$root\saves\soak-$Tag-cache" }
-    if ($CaptureAt) { $run.CaptureAt = $CaptureAt }
+    if ($CaptureAt) { $run.CaptureAt = $CaptureAt; $run.DumpFrozen = $true }
     if ($Exe) { $run.Exe = $Exe }
     if ($Mission) { $env:GENREX_MISSION = $Mission }
     try { $output = & "$PSScriptRoot\run-game.ps1" @run *>&1 | ForEach-Object { "$_" } } finally { $env:GENREX_MISSION = $null }
@@ -94,7 +94,7 @@ foreach ($step in $steps) {
         }) | Select-Object -Skip 2 | Sort-Object
     $results += [pscustomobject]@{
         mission = $mission; checkpoint = $point; run = Split-Path $dir -Leaf; exit = $json.exit_code; seconds = $json.seconds
-        opened = $loaded; crashed = $json.diagnostics.crashed
+        opened = $loaded; crashed = $json.diagnostics.crashed; frozen = $json.frozen
         errors = @($json.diagnostics.errors | Where-Object { $_ -and $_ -notmatch 'CompareBackEnds' })
         unimplemented = @($json.diagnostics.unimplemented)
         fps_min = $fps | Select-Object -First 1; fps_median = $fps | Select-Object -Skip ([int][Math]::Floor($fps.Count / 2)) -First 1
@@ -102,7 +102,7 @@ foreach ($step in $steps) {
     ConvertTo-Json -InputObject @($results) -Depth 4 | Set-Content -LiteralPath $outFile -Encoding utf8
     $r = $results[-1]
     Write-Host ("{0,-12} {1} saída={2} crash={3} erros={4} fps mediana={5} mínimo={6}{7}" -f "$mission$(if ($null -ne $point) { " c$point" })", $r.run, $r.exit, $r.crashed,
-        $r.errors.Count, $r.fps_median, $r.fps_min, $(if (-not $loaded) { ' A MISSÃO NÃO ABRIU' }))
+        $r.errors.Count, $r.fps_median, $r.fps_min, $(if ($json.frozen) { " IMAGEM PARADA aos $($json.frozen) s (o crash é o dump pedido pelo teste)" } elseif (-not $loaded) { ' A MISSÃO NÃO ABRIU' }))
 }
 Write-Host $outFile
 exit 0

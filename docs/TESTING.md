@@ -69,7 +69,8 @@ $env:GENREX_MISSION = $null
 Use sempre uma cópia do save (`-Saves`): a missão aberta assim grava checkpoint nele.
 
 **Todas as missões de uma vez:** `scripts/soak-missions.ps1` abre cada missão, joga alguns
-minutos com comandos variados e anota crash, erros e FPS em `logs/soak/`:
+minutos com comandos variados e anota crash, erros e FPS em `logs/soak/`. Se a imagem parar
+entre duas capturas, pede o dump na hora e avisa "IMAGEM PARADA" (P-009):
 
 ```powershell
 .\scripts\soak-missions.ps1 -SaveFrom saves\teste -Minutes 5 -Adapter 1
