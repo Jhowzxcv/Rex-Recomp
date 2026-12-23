@@ -156,6 +156,7 @@ Configurações úteis (linha de comando `--nome=valor` ou `genrex.toml`):
 | `ui.resolution` | (do monitor) | `720p`, `1080p`, `1440p`, `4k` ou `LxA` |
 | `gpu.vsync` | `true` | sincronia vertical |
 | `gpu.resolution_scale_x` / `_y` | `1` | escala interna (2 = 2×); pode custar desempenho |
+| `gpu.xenos.resolution_scale_three_quarters` | `false` | com a escala 2, `true` desenha em 1,5× (1920×1080) (D-035) |
 | `gpu.xenos.scene_msaa_samples` | `4` | amostras por pixel da cena: `2` ou `1` rendem mais FPS com bordas menos lisas (D-033); em 2× ou 3× quase não se nota |
 | `gpu.xenos.exact_pixel_shader_math` | `false` | `true` reproduz a aritmética do console nos shaders de pixel (D-022); bem mais lento, para tirar dúvida de imagem |
 | `gpu.xenos.exact_vertex_shader_math` | `false` | `true` faz o mesmo nos shaders de vértice (D-029); mais lento, para tirar dúvida de imagem |

@@ -586,3 +586,26 @@ Continuação do D-022, com três contas que tinham ficado na forma do console:
 **Medidas e deixadas de fora:** não repetir o teste de transparência que o shader já fez rendeu
 cerca de 1% em 2×, dentro da variação. Sombrear blocos de 2×2 pixels de uma vez (VRS) rendeu mais
 9% em 2×, mas perde detalhe das texturas: só entraria como opção.
+
+## D-035 — Resolução interna 1,5× (Full HD) (2026-12-23)
+
+O SDK só aceita escalas inteiras: 1× (720p), 2× (1440p) e 3× (4K). Faltava 1080p, a resolução da
+maioria dos monitores e um meio-termo de custo entre 1× e 2×.
+
+- **Como funciona:** a escala continua 2×2 para o endereço de tudo na memória, mas só 3 de cada 4
+  pixels de cada eixo são desenhados. O quarto pixel fica sem uso. Assim nenhuma conta de
+  endereço precisa aceitar fração, e são desenhados 56% dos pixels do 2×.
+- **O que muda no SDK:** o tamanho dos alvos, a área de desenho, os recortes, as limpezas, as cópias
+  para a memória e a carga das texturas passam a usar a escala desenhada. Um bloco da memória
+  de vídeo do console (80×16 pixels) vira 120×24, sem fração. Medidas ímpares arredondam para cima.
+- **Shaders novos:** só as versões 1,5× da cópia e da carga direta. As que já existiam continuam
+  idênticas byte a byte.
+- **O que exige:** Direct3D 12, resolve direto (D-024) e texturas carregadas direto (D-028). Sem um
+  deles o log avisa e o jogo roda em 2×.
+- **O que não faz:** as cópias e leituras que os caminhos diretos não cobrem são puladas com um erro
+  no log (P-008). Em 5 das 15 missões e bases acontece uma vez, logo depois da carga.
+- **Ligar:** "Resolução interna: 1,5x" na tela de configurações, ou `resolution_scale_x = 2` e
+  `resolution_scale_y = 2` em `[gpu]` com `resolution_scale_three_quarters = true` em
+  `[gpu.xenos]`.
+- **Alternativa descartada:** aceitar 1,5 como escala de verdade em todo o SDK. Mexeria no endereço
+  de cada pixel na memória, em cerca de 90 lugares, com fração no meio de um pixel do console.

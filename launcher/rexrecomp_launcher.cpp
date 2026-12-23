@@ -346,7 +346,7 @@ void VideoTab(Options& o, double monitor_hz) {
   ComboValue("##scale", o.render_scale, kRenderScales);
 
   Row("Suavização da cena (MSAA)",
-      "Bordas dos objetos. Menos amostras rende mais FPS; com resolução interna 2x ou 3x a "
+      "Bordas dos objetos. Menos amostras rende mais FPS; com resolução interna acima de 1x a "
       "diferença quase não aparece.");
   ComboValue("##msaa", o.scene_samples, kSceneSamples);
 

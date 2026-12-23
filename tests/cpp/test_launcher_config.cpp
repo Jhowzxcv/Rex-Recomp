@@ -51,7 +51,8 @@ void TestPreservesUnmanagedKeys() {
   Check(text.find("drivers = \"sdl3,xinput\"") != std::string::npos, "hid.drivers intacto");
   Check(text.find("# genrex - configuracao padrao") != std::string::npos, "comentário intacto");
   Check(text.find("fullscreen = false") != std::string::npos, "fullscreen trocado na linha existente");
-  Check(text.find("[gpu.xenos]\nscene_msaa_samples = 2\nswap_post_effect = \"fxaa\"") != std::string::npos,
+  Check(text.find("[gpu.xenos]\nresolution_scale_three_quarters = false\nscene_msaa_samples = 2\n"
+                  "swap_post_effect = \"fxaa\"") != std::string::npos,
         "tabela nova criada");
   Check(text.find("vblank_rate = 180.002") != std::string::npos, "taxa do monitor no vblank");
   Check(text.find("vsync = true") != std::string::npos, "taxa do monitor com VSync");
@@ -69,6 +70,32 @@ void TestPreservesUnmanagedKeys() {
   for (size_t at = twice.find("show_fps"); at != std::string::npos; at = twice.find("show_fps", at + 1)) ++count;
   Check(count == 1, "show_fps uma vez só");
   Check(twice == text, "segunda gravação idêntica");
+}
+
+// 1,5x é a escala 2 com resolution_scale_three_quarters.
+void TestOneAndHalfRenderScale() {
+  TomlDoc doc;
+  doc.Parse("[gpu]\nresolution_scale_x = 1\nresolution_scale_y = 1\n");
+  Options o = ReadOptions(doc);
+  o.render_scale = kRenderScaleOneAndHalf;
+  WriteOptions(o, doc);
+  const std::string text = doc.Serialize();
+  Check(text.find("resolution_scale_x = 2\nresolution_scale_y = 2") != std::string::npos,
+        "1,5x grava a escala 2");
+  Check(text.find("resolution_scale_three_quarters = true") != std::string::npos,
+        "1,5x liga os três quartos");
+  Check(ReadOptions(doc).render_scale == kRenderScaleOneAndHalf, "1,5x lido de volta");
+  for (const int scale : {1, 2, 3}) {
+    o.render_scale = scale;
+    WriteOptions(o, doc);
+    Check(doc.Serialize().find("resolution_scale_three_quarters = false") != std::string::npos,
+          "escala inteira desliga os três quartos");
+    Check(ReadOptions(doc).render_scale == scale, "escala inteira lida de volta");
+  }
+  // Só vale para a escala 2: o runtime ignora nas outras.
+  TomlDoc triple;
+  triple.Parse("[gpu]\nresolution_scale_x = 3\n[gpu.xenos]\nresolution_scale_three_quarters = true\n");
+  Check(ReadOptions(triple).render_scale == 3, "três quartos ignorado fora da escala 2");
 }
 
 void TestDefaultsAndDottedKeys() {
@@ -120,6 +147,7 @@ void TestStrings() {
 
 int main() {
   TestPreservesUnmanagedKeys();
+  TestOneAndHalfRenderScale();
   TestDefaultsAndDottedKeys();
   TestInvalidValuesFallBack();
   TestStrings();

@@ -19,7 +19,7 @@
   ~0,75 GB com a memória do guest e as pilhas de todas as threads, lido por
   `scripts/read_crash_dump.py` — um crash basta para o diagnóstico.
 - **Tela de configurações** `Rex-Recomp.exe` (D-018, T-025): vídeo (modo,
-  janela, resolução interna até 3×, suavização da cena, FXAA, filtro, taxa de quadros
+  janela, resolução interna 1×, 1,5×, 2× ou 3×, suavização da cena, FXAA, filtro, taxa de quadros
   30/60/monitor/sem limite, FPS na tela), áudio, controles e idioma; grava o `genrex.toml` e
   inicia o jogo. FPS no jogo com F5.
 - **Instalação automática** (D-019, T-026): clonar, jogo em `game/` e dois
@@ -41,6 +41,8 @@
   em 1×, +7 a +18% em 2×. Medição e testes de fundo: `docs/TESTING.md`.
 - **Suavização da cena como opção** (D-033, T-041): 2 ou 1 amostras por pixel em vez de 4, na
   tela de configurações. Em 2× rende de +6 a +29% com imagem quase igual; o padrão não muda.
+- **Resolução interna 1,5× (Full HD)** (D-035, T-046): entre 1× e 2×, que o SDK não tinha. Na
+  placa integrada rende de +46 a +61% de FPS contra 2×; 15 missões e bases sem crash.
 - **O que resta de desempenho:** a selva (`level_2`) é a cena mais pesada medida: ~15 ms por
   quadro em 1× e ~43 ms em 2× na placa integrada. O grosso agora é desenhar a cena em si;
   sobram as cópias de 4x para 1x antes dos efeitos de tela (~0,9 ms em 1×).
@@ -149,3 +151,10 @@
 - Contas mais leves nos shaders de pixel (D-034). A comparação de imagem acusou um quadro
   diferente em duas missões; a causa era do teste (um shader ainda compilando), provada com um
   controle de contas iguais e com a compilação na hora (T-044).
+- Resolução interna 1,5× (D-035), a pedido do proprietário. A primeira versão falhava em
+  `level_4` e `hub_3`, que copiam um alvo com outro formato logo na carga; a terceira pula essa
+  cópia com um aviso (P-008). Medida e testada nas 15 missões (T-046).
+- Uma execução da queda livre ficou parada na cena da morte, sem menu (P-009). Não voltou em 364
+  pausas nem em 46 mortes provocadas. Dois alarmes do próprio teste pareciam o defeito e não eram:
+  num, o detector esperava o comando errado; no outro, era a tela "Controls Layout", que só sai
+  com B. As capturas desfizeram os dois.

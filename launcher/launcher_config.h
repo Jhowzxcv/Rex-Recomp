@@ -272,8 +272,12 @@ inline constexpr std::array<Choice, 3> kDisplayModes = {{
     {2, "Janela"},
 }};
 
-inline constexpr std::array<Choice, 3> kRenderScales = {{
+// 1,5x é a escala 2 com 3 de cada 4 pixels desenhados por eixo
+// (gpu.xenos.resolution_scale_three_quarters, D-035).
+inline constexpr int kRenderScaleOneAndHalf = 15;
+inline constexpr std::array<Choice, 4> kRenderScales = {{
     {1, "1x  (1280 x 720, original)"},
+    {kRenderScaleOneAndHalf, "1,5x  (1920 x 1080)"},
     {2, "2x  (2560 x 1440)"},
     {3, "3x  (3840 x 2160)"},
 }};
@@ -364,6 +368,10 @@ inline Options ReadOptions(const TomlDoc& doc) {
 
   const int scale = static_cast<int>(ParseNumber(doc.GetRaw("gpu", "resolution_scale_x")).value_or(1));
   o.render_scale = std::clamp(scale, 1, 3);
+  if (o.render_scale == 2 &&
+      ParseBool(doc.GetRaw("gpu.xenos", "resolution_scale_three_quarters")).value_or(false)) {
+    o.render_scale = kRenderScaleOneAndHalf;
+  }
   const int samples =
       static_cast<int>(ParseNumber(doc.GetRaw("gpu.xenos", "scene_msaa_samples")).value_or(4));
   o.scene_samples = IndexOfValue(kSceneSamples, samples, -1) >= 0 ? samples : 4;
@@ -419,8 +427,11 @@ inline void WriteOptions(const Options& o, TomlDoc& doc, double monitor_hz = 60.
   doc.SetRaw("gpu", "vsync", TomlBool(o.frame_rate != kRateUnlimited));
   doc.SetRaw("gpu", "vblank_rate", TomlFloat(vblank));
   doc.SetRaw("gpu", "frame_limit", TomlFloat(0.0));
-  doc.SetRaw("gpu", "resolution_scale_x", TomlInt(o.render_scale));
-  doc.SetRaw("gpu", "resolution_scale_y", TomlInt(o.render_scale));
+  const bool one_and_half = o.render_scale == kRenderScaleOneAndHalf;
+  const int render_scale = one_and_half ? 2 : o.render_scale;
+  doc.SetRaw("gpu", "resolution_scale_x", TomlInt(render_scale));
+  doc.SetRaw("gpu", "resolution_scale_y", TomlInt(render_scale));
+  doc.SetRaw("gpu.xenos", "resolution_scale_three_quarters", TomlBool(one_and_half));
   doc.SetRaw("gpu", "anisotropic_override", TomlInt(o.anisotropic));
   doc.SetRaw("gpu.xenos", "scene_msaa_samples", TomlInt(o.scene_samples));
   doc.SetRaw("gpu.xenos", "swap_post_effect",

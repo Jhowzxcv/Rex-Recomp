@@ -614,3 +614,25 @@ Só entra aqui o que foi executado, com data, comando e resultado real.
   checkpoints 5, 6, 7 e 9, `level_4` nos 1 a 7, `level_5` nos 1 a 8 e `level_7` nos 1 a 7,
   incluindo três lutas de chefe. O 8 de `level_4` e o de `level_7` fecham o jogo na carga:
   passam do último ponto da missão (ver `REVERSE_ENGINEERING.md`).
+
+### T-046 Resolução interna 1,5× (2026-12-23, Release, janela invisível)
+- **FPS** na placa integrada, sem sincronia vertical, janela de 20 a 50 s depois da carga, uma
+  rodada de cada:
+
+  | Trecho | 1× (720p) | 1,5× (1080p) | 2× (1440p) | 1,5× contra 2× |
+  |---|---|---|---|---|
+  | Queda livre (`action_1`) | 103,3 | 41,9 | 26,1 | **+61%** |
+  | Hotel (`level_3`) | 120,9 | 51,7 | 33,7 | **+53%** |
+  | Base (`hub_1`) | 117,6 | 50,4 | 33,9 | **+49%** |
+  | Selva (`level_2`) | 68,4 | 34,3 | 23,5 | **+46%** |
+
+- Quem usa 1× ou 2× não perde nada: os FPS são os da T-043, com até 3% de variação, e os shaders
+  desses modos são os mesmos byte a byte.
+- **Imagem:** a mesma cena parada em 1×, 1,5× e 2×, em janela de 1920×1080 (`hub_1` e `level_3`):
+  mesma composição, luz e sombras. Nessa janela o 1,5× fica mais nítido que o 2×, que é reduzido
+  para caber: cada pixel desenhado cai em um pixel da tela.
+- **Resistência:** como a T-045, em 1,5× e com outros roteiros: 15 missões e bases, 3 min em cada.
+  **15 de 15 sem crash;** 75 capturas revisadas, todas corretas. O único aviso novo é o do P-008.
+- **Placa dedicada** (RTX, sincronia vertical ligada, outro jogo aberto): 60 FPS na selva.
+- **Tela de configurações:** mostra "1,5x (1920 x 1080)" e grava as três chaves; ida e volta do
+  arquivo cobertas por `tests/cpp/test_launcher_config.cpp`.
