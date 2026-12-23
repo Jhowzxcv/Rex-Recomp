@@ -1,0 +1,249 @@
+diff --git a/src/gpu/xenos/d3d12/command_processor.cpp b/src/gpu/xenos/d3d12/command_processor.cpp
+index b3c6d8b3..59d2befb 100644
+--- a/src/gpu/xenos/d3d12/command_processor.cpp
++++ b/src/gpu/xenos/d3d12/command_processor.cpp
+@@ -2242,7 +2242,8 @@ bool D3D12CommandProcessor::IssueDraw([[maybe_unused]] xenos::PrimitiveType prim
+                               : 0;
+   DXBCShaderTranslator::Modification vertex_shader_modification =
+       pipeline_cache_->GetCurrentVertexShaderModification(
+-          *vertex_shader, primitive_processing_result.host_vertex_shader_type, interpolator_mask);
++          *vertex_shader, primitive_processing_result.host_vertex_shader_type, interpolator_mask,
++          memexport_used);
+   DXBCShaderTranslator::Modification pixel_shader_modification =
+       pixel_shader
+           ? pipeline_cache_->GetCurrentPixelShaderModification(
+diff --git a/src/gpu/xenos/d3d12/pipeline_cache.cpp b/src/gpu/xenos/d3d12/pipeline_cache.cpp
+index cce9620e..35b30f26 100644
+--- a/src/gpu/xenos/d3d12/pipeline_cache.cpp
++++ b/src/gpu/xenos/d3d12/pipeline_cache.cpp
+@@ -84,6 +84,7 @@ DXBCOptions PipelineCache::GetDXBCOptions() const {
+   options.scaled_texture_offsets = settings.draw_resolution_scaled_texture_offsets.Get();
+   options.exact_pixel_math =
+       command_processor_.GetXenosSettings().exact_pixel_shader_math.Get();
++  options.exact_vertex_math = command_processor_.GetXenosSettings().exact_vertex_shader_math.Get();
+   return options;
+ }
+ 
+@@ -750,7 +751,7 @@ D3D12Shader* PipelineCache::LoadShader(xenos::ShaderType shader_type, const u32*
+ 
+ DXBCShaderTranslator::Modification PipelineCache::GetCurrentVertexShaderModification(
+     const Shader& shader, Shader::HostVertexShaderType host_vertex_shader_type,
+-    u32 interpolator_mask) const {
++    u32 interpolator_mask, bool shared_memory_is_uav) const {
+   REX_ASSERT(shader.GetType() == xenos::ShaderType::kVertex);
+   REX_ASSERT(shader.IsUcodeAnalyzed());
+   const auto& regs = register_file_;
+@@ -776,6 +777,18 @@ DXBCShaderTranslator::Modification PipelineCache::GetCurrentVertexShaderModifica
+       (shader.GetWritesPointSizeEdgeFlagKillVertex() & 0b001) &&
+       regs.Get<xenos::reg::VGT_DRAW_INITIATOR>().prim_type == xenos::PrimitiveType::kPointList);
+ 
++  bool fetches_plain = !shared_memory_is_uav;
++  const Shader::ConstantRegisterMap& constant_map = shader.GetConstantRegisterMap();
++  for (u32 i = 0; fetches_plain && i < rex::CountOf(constant_map.vertex_fetch_bitmap); ++i) {
++    u32 fetches_remaining = constant_map.vertex_fetch_bitmap[i];
++    u32 j;
++    while (rex::bit_scan_forward(fetches_remaining, &j)) {
++      fetches_remaining &= ~(static_cast<u32>(1) << j);
++      fetches_plain &= regs.GetVertexFetch(i * 32 + j).endian == xenos::Endian::k8in32;
++    }
++  }
++  modification.vertex.fetches_plain = static_cast<u32>(fetches_plain);
++
+   return modification;
+ }
+ 
+diff --git a/src/gpu/xenos/d3d12/pipeline_cache.h b/src/gpu/xenos/d3d12/pipeline_cache.h
+index b1db5816..085be228 100644
+--- a/src/gpu/xenos/d3d12/pipeline_cache.h
++++ b/src/gpu/xenos/d3d12/pipeline_cache.h
+@@ -74,10 +74,11 @@ class PipelineCache {
+    * analyzed.
+    *
+    * @param interpolator_mask Mask of the interpolators the pixel shader reads.
++   * @param shared_memory_is_uav Whether the draw exports to the memory.
+    */
+   DXBCShaderTranslator::Modification GetCurrentVertexShaderModification(
+       const Shader& shader, Shader::HostVertexShaderType host_vertex_shader_type,
+-      u32 interpolator_mask) const;
++      u32 interpolator_mask, bool shared_memory_is_uav) const;
+   DXBCShaderTranslator::Modification GetCurrentPixelShaderModification(
+       const Shader& shader, u32 interpolator_mask, u32 param_gen_pos,
+       xenos::reg::RB_DEPTHCONTROL normalized_depth_control) const;
+diff --git a/src/gpu/xenos/pipeline/shader/dxbc_translator.h b/src/gpu/xenos/pipeline/shader/dxbc_translator.h
+index 76dbada6..9b609593 100644
+--- a/src/gpu/xenos/pipeline/shader/dxbc_translator.h
++++ b/src/gpu/xenos/pipeline/shader/dxbc_translator.h
+@@ -52,6 +52,7 @@ struct DXBCOptions {
+   bool fuzzy_alpha_epsilon = false;
+   bool scaled_texture_offsets = true;
+   bool exact_pixel_math = false;
++  bool exact_vertex_math = false;
+ };
+ 
+ class DXBCShaderTranslator : public ShaderTranslator {
+@@ -70,7 +71,7 @@ class DXBCShaderTranslator : public ShaderTranslator {
+      * Layout version in 0xYYYYMMDD form, increased on incompatible changes to invalidate pipeline
+      * storage.
+      */
+-    static constexpr u32 kVersion = 0x20261222;
++    static constexpr u32 kVersion = 0x20261223;
+ 
+     // NOLINTNEXTLINE(performance-enum-size): packed key bit field, MSVC packs per type
+     enum class DepthStencilMode : u32 {
+@@ -107,6 +108,11 @@ class DXBCShaderTranslator : public ShaderTranslator {
+       /** Value of PA_CL_CLIP_CNTL::ps_ucp_mode for point primitives. */
+       u32 point_ps_ucp_mode : 2;
+       Shader::HostVertexShaderType host_vertex_shader_type : Shader::kHostVertexShaderTypeBitCount;
++      /**
++       * Set when every vertex fetch constant used by the shader is k8in32, and the draw doesn't
++       * export to the memory, so the shader doesn't need to choose how to load at runtime.
++       */
++      u32 fetches_plain : 1;
+     } vertex;
+     struct PixelShaderModification {
+       u32 interpolator_mask : xenos::kMaxInterpolators;
+@@ -956,10 +962,15 @@ class DXBCShaderTranslator : public ShaderTranslator {
+   /**
+    * Whether multiplications may follow IEEE 754 instead of testing every operand for zero. The two
+    * only differ for zero times infinity or NaN, so FinishTranscendental keeps the operations that
+-   * produce those finite. Vertex shaders stay exact for the invariance of the positions.
++   * produce those finite. Without the refactoring allowed flag, the driver can't fuse them with
++   * additions, so the same position calculation still gives the same result in every shader.
+    */
+-  bool UseFastPixelMath() const { return IsPixelShader() && !options_.exact_pixel_math; }
+-  /** Applies the guest precision to the scalar result, or bounds it with UseFastPixelMath. */
++  bool UseFastMath() const {
++    return !(IsPixelShader() ? options_.exact_pixel_math : options_.exact_vertex_math);
++  }
++  /** UseFastMath, and also for the precision of the results where it's not visible. */
++  bool UseFastPixelMath() const { return IsPixelShader() && UseFastMath(); }
++  /** Applies the guest precision to the scalar result, and bounds it with UseFastMath. */
+   void FinishTranscendental(const dxbc::Dest& dest, const dxbc::Src& value);
+   void ProcessScalarAluOperation(const ParsedALUInstruction& instr,
+                                  u8 memexport_em_potentially_written_before,
+diff --git a/src/gpu/xenos/pipeline/shader/dxbc_translator_alu.cpp b/src/gpu/xenos/pipeline/shader/dxbc_translator_alu.cpp
+index f8f7c3c4..99b2d823 100644
+--- a/src/gpu/xenos/pipeline/shader/dxbc_translator_alu.cpp
++++ b/src/gpu/xenos/pipeline/shader/dxbc_translator_alu.cpp
+@@ -80,7 +80,7 @@ void DXBCShaderTranslator::ProcessVectorAluOperation(const ParsedALUInstruction&
+       u32 multiplicands_different =
+           used_result_components &
+           ~instr.vector_operands[0].GetIdenticalComponents(instr.vector_operands[1]);
+-      if (multiplicands_different && !UseFastPixelMath()) {
++      if (multiplicands_different && !UseFastMath()) {
+         // Shader Model 3 gives +-0 or denormal * anything = +0.
+         u32 is_zero_temp = PushSystemTemp();
+         a_.OpMin(dxbc::Dest::R(is_zero_temp, multiplicands_different), operands[0].Abs(),
+@@ -176,7 +176,7 @@ void DXBCShaderTranslator::ProcessVectorAluOperation(const ParsedALUInstruction&
+       for (u32 i = 0; i < component_count; ++i) {
+         a_.OpMul(dxbc::Dest::R(system_temp_result_, i ? 0b0010 : 0b0001),
+                  operands[0].SelectFromSwizzled(i), operands[1].SelectFromSwizzled(i));
+-        if ((different & (1 << i)) != 0 && !UseFastPixelMath()) {
++        if ((different & (1 << i)) != 0 && !UseFastMath()) {
+           // SM3 +-0 or denormal * anything = +0, `0 + term` stays as +0 + -0 must be +0.
+           a_.OpMin(dxbc::Dest::R(system_temp_result_, 0b0100),
+                    operands[0].SelectFromSwizzled(i).Abs(),
+@@ -567,6 +567,8 @@ void DXBCShaderTranslator::ReduceFloatPrecision(const dxbc::Dest& dest, const dx
+ void DXBCShaderTranslator::FinishTranscendental(const dxbc::Dest& dest, const dxbc::Src& value) {
+   if (!UseFastPixelMath()) {
+     ReduceFloatPrecision(dest, value, kTranscendentalMantissaBits);
++  }
++  if (!UseFastMath()) {
+     return;
+   }
+   // Zero times the result must be zero, so infinity becomes a number that leaves room for more
+@@ -611,7 +613,7 @@ void DXBCShaderTranslator::ProcessScalarAluOperation(const ParsedALUInstruction&
+     case AluScalarOpcode::kMuls:
+       a_.OpMul(ps_dest, operand_0_a, operand_0_b);
+       if (instr.scalar_operands[0].components[0] != instr.scalar_operands[0].components[1] &&
+-          !UseFastPixelMath()) {
++          !UseFastMath()) {
+         // Shader Model 3 gives +-0 or denormal * anything = +0.
+         u32 is_zero_temp = PushSystemTemp();
+         a_.OpMin(dxbc::Dest::R(is_zero_temp, 0b0001), operand_0_a.Abs(), operand_0_b.Abs());
+@@ -887,7 +889,7 @@ void DXBCShaderTranslator::ProcessScalarAluOperation(const ParsedALUInstruction&
+     case AluScalarOpcode::kMulsc1:
+       a_.OpMul(ps_dest, operand_0_a, operand_1);
+       if (!(instr.scalar_operands[0].GetIdenticalComponents(instr.scalar_operands[1]) & 0b0001) &&
+-          !UseFastPixelMath()) {
++          !UseFastMath()) {
+         // Shader Model 3 gives +-0 or denormal * anything = +0.
+         u32 is_zero_temp = PushSystemTemp();
+         a_.OpMin(dxbc::Dest::R(is_zero_temp, 0b0001), operand_0_a.Abs(), operand_1.Abs());
+diff --git a/src/gpu/xenos/pipeline/shader/dxbc_translator_fetch.cpp b/src/gpu/xenos/pipeline/shader/dxbc_translator_fetch.cpp
+index e8cf390d..8592acd6 100644
+--- a/src/gpu/xenos/pipeline/shader/dxbc_translator_fetch.cpp
++++ b/src/gpu/xenos/pipeline/shader/dxbc_translator_fetch.cpp
+@@ -109,17 +109,20 @@ void DXBCShaderTranslator::ProcessVertexFetchInstruction(
+ 
+   // Load like FXC, as Load2 plus Load for xyw, which suits both AMD and Nvidia buffers.
+ 
++  const bool fetches_plain = GetDXBCShaderModification().vertex.fetches_plain != 0;
+   // Shared memory is an SRV or, with memexport, a UAV, so the likelier SRV case goes first.
+-  a_.OpAnd(dxbc::Dest::R(system_temp_result_, 0b0001), LoadFlagsSystemConstant(),
+-           dxbc::Src::LU(kSysFlagSharedMemoryIsUAV));
+-  a_.OpIf(false, dxbc::Src::R(system_temp_result_, dxbc::Src::kXXXX));
++  if (!fetches_plain) {
++    a_.OpAnd(dxbc::Dest::R(system_temp_result_, 0b0001), LoadFlagsSystemConstant(),
++             dxbc::Src::LU(kSysFlagSharedMemoryIsUAV));
++    a_.OpIf(false, dxbc::Src::R(system_temp_result_, dxbc::Src::kXXXX));
++  }
+   if (srv_index_shared_memory_ == kBindingIndexUnallocated) {
+     srv_index_shared_memory_ = srv_count_++;
+   }
+   if (uav_index_shared_memory_ == kBindingIndexUnallocated) {
+     uav_index_shared_memory_ = uav_count_++;
+   }
+-  for (u32 i = 0; i < 2; ++i) {
++  for (u32 i = 0; i < (fetches_plain ? 1u : 2u); ++i) {
+     if (i) {
+       a_.OpElse();
+     }
+@@ -157,7 +160,9 @@ void DXBCShaderTranslator::ProcessVertexFetchInstruction(
+       }
+     }
+   }
+-  a_.OpEndIf();
++  if (!fetches_plain) {
++    a_.OpEndIf();
++  }
+ 
+   dxbc::Src result_src(dxbc::Src::R(system_temp_result_));
+ 
+@@ -181,7 +186,20 @@ void DXBCShaderTranslator::ProcessVertexFetchInstruction(
+     PopSystemTemp(2);
+   }
+ 
+-  {
++  if (fetches_plain) {
++    // The same as below for k8in32.
++    u32 swap_temp = PushSystemTemp();
++    dxbc::Dest swap_temp_dest(dxbc::Dest::R(swap_temp, needed_words));
++    dxbc::Src swap_temp_src(dxbc::Src::R(swap_temp));
++    dxbc::Dest swap_result_dest(dxbc::Dest::R(system_temp_result_, needed_words));
++    a_.OpAnd(swap_temp_dest, result_src, dxbc::Src::LU(0x00FF00FF));
++    a_.OpUShR(swap_result_dest, result_src, dxbc::Src::LU(8));
++    a_.OpAnd(swap_result_dest, result_src, dxbc::Src::LU(0x00FF00FF));
++    a_.OpUMAd(swap_result_dest, swap_temp_src, dxbc::Src::LU(256), result_src);
++    a_.OpUShR(swap_temp_dest, result_src, dxbc::Src::LU(16));
++    a_.OpBFI(swap_result_dest, dxbc::Src::LU(16), dxbc::Src::LU(16), result_src, swap_temp_src);
++    PopSystemTemp();
++  } else {
+     u32 swap_temp = PushSystemTemp();
+ 
+     u32 endian_temp, endian_temp_component;
+diff --git a/src/gpu/xenos/xenos_settings.h b/src/gpu/xenos/xenos_settings.h
+index 8f5ea50e..21b32b84 100644
+--- a/src/gpu/xenos/xenos_settings.h
++++ b/src/gpu/xenos/xenos_settings.h
+@@ -89,6 +89,10 @@ class XenosSettings : public SettingOwner {
+       bool, async_shader_compilation, true,
+       "Compile shaders and create pipelines asynchronously in background threads. This reduces "
+       "stutter but may cause brief visual artifacts while pipelines are being prepared");
++  REX_SETTING(
++      bool, exact_vertex_shader_math, false,
++      "Test every operand of multiplications in vertex shaders for zero, that is only needed "
++      "when the other one is infinity or NaN");
+   REX_SETTING(bool, exact_pixel_shader_math, false,
+               "Reproduce the console rule that zero times infinity is zero, and the precision of "
+               "its reciprocals and logarithms, in every pixel shader operation. Much slower, for "
