@@ -33,13 +33,16 @@
   (44 → 62 FPS). Medidos na queda livre. Quarto: o resolve direto também em resolução
   interna maior (T-031), +36% em 2×. Quinto: cada objeto desenhado uma vez, em vez de uma
   por faixa da imagem (D-026, T-032): selva 28,6 → 46,4 FPS (+62%), queda livre +8%, as
-  outras missões medidas +20 a +28%. Medição e testes de fundo: `docs/TESTING.md`.
-- **O que resta de desempenho:** a selva (`level_2`) é a cena mais pesada medida: ~21 ms por
-  quadro em 1× e ~64 ms em 2× na placa integrada. Sobram as texturas recarregadas depois
-  dos resolves (~1,4 ms) e as cópias de 4x para 1x antes dos efeitos de tela (~0,9 ms).
+  outras missões medidas +20 a +28%. Sexto ao nono: limpezas sem cópia, texturas carregadas
+  direto, shaders de vértice mais leves e tamanho de textura pronto (D-027 a D-030, T-034):
+  selva 46,4 → 61,9 FPS (+33%), o mesmo ganho em 2×, e +23 a +37% nas outras missões
+  medidas. Medição e testes de fundo: `docs/TESTING.md`.
+- **O que resta de desempenho:** a selva (`level_2`) é a cena mais pesada medida: ~16 ms por
+  quadro em 1× e ~48 ms em 2× na placa integrada. O grosso agora é desenhar a cena em si;
+  sobram as cópias de 4x para 1x antes dos efeitos de tela (~0,9 ms em 1×).
 - **Qualquer missão abre direto em teste** (D-025): resistência, medição e comparação de
   imagem cobrem as 15 missões e bases, não só a queda livre. As 15 rodaram 3 min cada sem
-  crash (T-033); terminá-las ainda depende de alguém jogar.
+  crash, em duas versões (T-033, T-037); terminá-las ainda depende de alguém jogar.
 - **Falta:** a campanha inteira (7 missões + hubs) — jogar com controle é o
   caminho.
 
@@ -124,3 +127,7 @@
   patch cria e outro muda o mesmo arquivo; corrigido em `sdk-patches.ps1` com teste.
 - Resistência nas 15 missões e bases, sem crash (T-033).
 - Visto uma vez: "Continue" sem resposta no menu (P-006), ainda sem causa.
+- Mais quatro patches (D-027 a D-030), medidos um a um (T-034) e comparados com o caminho
+  antigo no mesmo quadro (T-035, T-036). O maior ganho veio dos shaders de vértice.
+- A checagem de imagem era cega em 2× e um controle negativo não acusava nada; achado por
+  desconfiar de um "zero diferenças" bom demais, e refeito antes de publicar (T-036).

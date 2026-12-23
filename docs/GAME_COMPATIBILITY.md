@@ -37,6 +37,7 @@ em `docs/KNOWN_ISSUES.md`).
 | `action_3` | Segunda queda livre | não testado | **boot** — 3 min de jogo | T-033 |
 | `hub_1` a `hub_5` | Base Providence entre as missões | não testado | **boot** — 3 min em cada | T-033 |
 
+Repetido na versão com os patches 6 a 9, com outros roteiros, também sem crash (T-037).
 Nas linhas da T-033 cada missão foi aberta direto (D-025) e jogada por um roteiro de
 comandos, sem crash e com imagem correta. Isso prova que ela abre e roda; **não** prova
 que dá para terminá-la. `concluída` depende de jogar cada uma até o fim.

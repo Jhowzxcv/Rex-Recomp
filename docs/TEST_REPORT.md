@@ -431,3 +431,70 @@ Só entra aqui o que foi executado, com data, comando e resultado real.
 - FPS não medido aqui: outros testes rodavam na mesma placa. A medição é a da T-032.
 - **O que não cobre:** o fim das missões, os chefes e as passagens de uma missão para a
   outra. Isso depende do playtest da campanha.
+
+### T-034 Quatro ganhos: limpezas, texturas, vértices e tamanhos (2026-12-23, Release, janela invisível)
+- **Ganho de cada patch**, na selva (`level_2`), 1×, placa integrada, 3 rodadas intercaladas,
+  janela de 20 a 50 s depois da carga:
+
+  | Versão | FPS | Quadro (p50) | Ganho somado |
+  |---|---|---|---|
+  | T-032 | 46,4 | 21,5 ms | — |
+  | + limpeza sem cópia (D-027) | 49,2 | 20,2 ms | +6% |
+  | + texturas direto (D-028) | 51,5 | 19,3 ms | +11% |
+  | + vértices mais leves (D-029) | 61,2 | 16,3 ms | +32% |
+  | + tamanho pronto (D-030) | 61,9 | 16,1 ms | **+33%** |
+
+- **Os quatro juntos**, contra a T-032:
+
+  | Trecho | Antes | Depois | Ganho |
+  |---|---|---|---|
+  | Selva (`level_2`), 2× | 15,6 FPS | 20,9 FPS | **+34%** |
+  | Hotel (`level_3`), 1× | 74,8 FPS | 100,1 FPS | +34% |
+  | Floresta (`level_7`), 1× | 54,4 FPS | 69,0 FPS | +27% |
+  | Base (`hub_1`), 1× | 71,5 FPS | 98,0 FPS | +37% |
+  | Queda livre (`action_1`), 1× | 67,0 FPS | 82,3 FPS | +23% |
+
+  Selva em 2×: 2 rodadas; as outras, 1.
+- O quarto rende pouco em 1× (+1%, no limite do que a medição separa) e mais em 2×, onde há
+  quatro vezes mais pixels: 19,3 → 20,9 FPS (+8%). As duas medidas de 2× são de séries
+  diferentes, no mesmo dia.
+- **Placa dedicada** (RTX, sincronia vertical ligada, outro jogo aberto): 60 FPS na selva por
+  110 s com o cache de shaders vazio e com ele cheio; o pior engasgo foi o mesmo nos dois
+  (0,1 s, fora a carga). É conferência, não medição de ganho.
+
+### T-035 Limpezas e texturas: comparação de imagem (2026-12-23)
+- **Limpezas (D-027):** build que faz a cópia antiga e confere se o valor único está certo em
+  todas as amostras: 13 missões em 1× (mais de 36 bilhões de amostras) e 2 em 2× (7,2 bilhões):
+  **0 diferentes**. Nos quadriláteros reconhecidos como cobertura total, pintura do alvo com
+  uma cor-sentinela antes do desenho: 138 bilhões de pixels em 1× e 25,6 bilhões em 2×,
+  **0 sobraram**.
+- **Texturas (D-028):** cada textura carregada pelos dois caminhos e comparada na GPU: 14
+  missões em 1× e 2 em 2×, cerca de 260 bilhões de pixels de cor e 32 bilhões de
+  profundidade: **0 diferentes**. A maior parte são áreas vazias; em 1×, 23 bilhões de pixels
+  de cor e 28 milhões de profundidade tinham conteúdo.
+- **Controles negativos,** em 1× e em 2×: valor errado, área maior que a coberta e linha
+  deslocada são acusados (de milhões a bilhões de pixels).
+
+### T-036 Shaders de vértice e tamanhos: comparação de imagem (2026-12-23)
+- Build que desenha cada quadro duas vezes, com os shaders antigos e com os novos, e compara
+  todas as cópias. Vale a 1ª faixa da imagem, onde a posição não muda (nas outras há o
+  arredondamento já conhecido, D-026).
+- **14 missões em 1×:** 30,4 bilhões de pixels de cor, 12,2 mil diferentes (0,4 por milhão), 8
+  deles por mais de 32/255; 10,2 bilhões de profundidade, 201 diferentes. Não são áreas nem
+  bordas inteiras: são pixels soltos, a maioria por 1 nível em 255.
+- **3 missões em 2×:** 6,1 bilhões de cor, 247 diferentes, nenhum por mais de 32/255; 2,9
+  bilhões de profundidade, 122 diferentes.
+- **Placa dedicada** (RTX, `level_2`): 12,8 bilhões de cor e 2,3 bilhões de profundidade, **0
+  diferentes**.
+- **Controles negativos:** um erro de 0,001% nas multiplicações dos vértices muda 31% dos
+  pixels de profundidade; tamanho de textura 10% errado muda 164 mil de cor.
+- **Correção no meio do caminho:** a primeira versão desta checagem era cega em 2× (comparava a
+  memória de 1×, que ali não é escrita) e o primeiro controle negativo não acusou nada (erro
+  pequeno demais, numa função rara). As duas coisas foram refeitas; os números acima são da
+  versão corrigida.
+
+### T-037 Resistência em todas as missões, versão da T-034 (2026-12-23, Release, janela invisível)
+- Como a T-033, com outros roteiros: 15 missões e bases, 3 min de jogo em cada, placa
+  integrada, 1×. **15 de 15 até o limite de tempo, nenhum crash, nenhum erro novo no log.**
+- 75 capturas revisadas: imagem correta em todas. FPS não medido aqui: outros testes rodavam
+  na mesma placa.

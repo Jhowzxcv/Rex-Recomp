@@ -445,3 +445,66 @@ selva, com 20,7 dos 34,6 ms do quadro gastos só em geometria na placa integrada
 - **O que entra:** Direct3D 12, cor 8_8_8_8 e profundidade D24S8, com o resolve direto
   (D-024) ligado — é o que o jogo usa. No Vulkan nada muda.
 - **Volta ao comportamento anterior:** `merge_tiled_draws = false` em `[gpu.xenos]`.
+
+## D-027 — Limpeza de profundidade sem cópia entre alvos (2026-12-23)
+
+A profundidade é limpa num alvo e desenhada em outro, com outro formato de amostras, no
+mesmo lugar da EDRAM. O SDK copiava a imagem limpa de um para o outro: 1,4 ms por quadro
+na selva, na placa integrada, para copiar um valor só.
+
+- **O que muda:** o SDK lembra quais pedaços da EDRAM a última limpeza deixou com um valor
+  único. Em vez de copiar um deles, limpa o destino com o mesmo valor
+  (`ClearDepthStencilView`), o que ainda deixa a compressão de profundidade da placa ligada.
+- **Quadriláteros também contam:** a limpeza que dispensa a cópia prévia (D-023) só era
+  reconhecida quando feita com a lista de retângulos do Direct3D. Efeitos de tela inteira
+  do jogo usam um quadrilátero comum; agora ele também é reconhecido, se cobrir a área
+  toda, virado para o lado que não é descartado.
+- **O que entra:** Direct3D 12, caminho de alvos do PC (o padrão).
+
+## D-028 — Texturas carregadas direto (2026-12-23)
+
+O que o jogo desenha e depois lê como textura (sombras, brilho, a própria imagem) fica na
+memória em blocos do console. O SDK convertia isso para um buffer e copiava o buffer para a
+textura. A cópia era ~1 ms dos 1,7 ms gastos com texturas por quadro.
+
+- **O que muda:** o shader que converte escreve direto na textura do PC
+  (`texture_load_direct.cs.hlsl`).
+- **O que entra:** texturas 2D em blocos, de 32 bits por pixel, sem níveis menores: cor
+  8_8_8_8 e profundidade 24_8, em qualquer resolução interna. O resto continua no caminho
+  antigo.
+- **Volta ao comportamento anterior:** `load_textures_directly = false` em `[gpu.xenos]`.
+
+## D-029 — Shaders de vértice mais leves (2026-12-23)
+
+Continuação da D-022, que só mexeu nos de pixel. No console, zero vezes infinito é zero; no
+PC é um valor inválido. Para imitar isso, cada multiplicação dos shaders de vértice vinha
+com um teste nos dois operandos, e cada leitura de vértice decidia na hora, por vértice, a
+ordem dos bytes. O maior shader da selva caiu de 1462 para 971 instruções, e os pequenos,
+de ~250 para ~160.
+
+- **Multiplicação comum.** Só divergiria com infinito ou valor inválido na conta. As
+  operações que poderiam produzi-los (inverso, raiz, logaritmo, exponencial) já saem com
+  resultado finito, com a mesma precisão reduzida do console que tinham antes. Fora disso a
+  conta é a mesma; o que muda na imagem são pixels soltos, poucos por bilhão (T-036).
+- **Posições continuam repetíveis.** O jogo desenha a cena duas vezes, uma só para a
+  profundidade, com shaders diferentes, e as posições precisam bater. O shader proíbe o
+  driver de juntar multiplicação com soma, então a mesma conta dá o mesmo valor nos dois.
+- **Leitura de vértices.** A ordem dos bytes e a origem dos dados são as mesmas no desenho
+  inteiro. Quando são as comuns, entra uma versão do shader sem essas escolhas.
+- **Volta ao comportamento anterior:** `exact_vertex_shader_math = true` em `[gpu.xenos]`
+  (só a multiplicação).
+
+## D-030 — Tamanho das texturas calculado fora do shader (2026-12-23)
+
+Ler uma textura com deslocamento de meio pixel, o que quase toda leitura do jogo faz, exige
+dividir por largura e altura. O shader tirava as duas medidas da descrição da textura e
+fazia duas divisões por leitura, em cada pixel: 27 divisões no maior shader da selva.
+
+- **O que muda:** a CPU calcula 1/largura e 1/altura uma vez por desenho e entrega prontos.
+  No shader sobra uma multiplicação com soma. O maior caiu de 649 para 577 instruções.
+- **Acima de 1x** o valor já vem dividido pela resolução interna quando a textura tem essa
+  resolução; antes o shader decidia isso em cada leitura.
+- **O que entra:** leituras de textura 2D em que os dois eixos têm deslocamento. As outras
+  continuam como eram.
+- **Diferença de resultado:** só o arredondamento da última casa (multiplicar pelo inverso em
+  vez de dividir).
