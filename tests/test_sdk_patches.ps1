@@ -26,7 +26,7 @@ try {
     git -C $sdk init -q; git -C $sdk config core.autocrlf false
     git -C $sdk config user.name teste; git -C $sdk config user.email teste@example.invalid
     Set-Code $base; git -C $sdk add a.txt; git -C $sdk commit -q -m base
-    $one = @('1', 'um') + $base[2..8]; $two = $one[0..6] + @('oito', '9')
+    $one = @('1', 'um') + $base[2..8]; $two = $one[0..1] + @('tres') + $one[3..8]   # linhas vizinhas
 
     New-TestPatch '0001-a.patch' $base $one
     & $sync; Check 'aplica no SDK limpo' ((Read-Code) -eq ($one -join ','))
@@ -40,6 +40,14 @@ try {
     Set-Code $one   # estado de quem atualiza: só o primeiro patch aplicado
     & $sync; Check 'acrescenta um patch novo sobre o antigo' ((Read-Code) -eq ($two -join ','))
     & $sync; Check 'dois patches no mesmo arquivo: repetir não muda' ((Read-Code) -eq ($two -join ','))
+
+    $new = Join-Path $sdk 'novo.txt'
+    [IO.File]::WriteAllText($new, "novo`n"); git -C $sdk add -N novo.txt
+    git -C $sdk diff --output="$(Join-Path $patches '0003-c.patch')" -- novo.txt
+    git -C $sdk reset -q; Remove-Item $new
+    & $sync; Check 'patch que cria um arquivo' ((Test-Path $new) -and (Read-Code) -eq ($two -join ','))
+    Remove-Item (Join-Path $patches '0003-c.patch')
+    & $sync; Check 'retirado, o arquivo criado sai' (-not (Test-Path $new) -and (Read-Code) -eq ($two -join ','))
 
     Remove-Item (Join-Path $patches '0002-b.patch')
     & $sync; Check 'patch retirado é desfeito' ((Read-Code) -eq ($one -join ','))

@@ -28,11 +28,22 @@ function Sync-GenRexSdkPatches {
     $wanted = @(& $list $PatchDir)
     $old = @(& $list $record)
 
-    # Ao desfazer, o git recebe os arquivos do último para o primeiro.
+    # Tudo num arquivo só: com vários, o git confere cada patch contra o disco, sem os
+    # anteriores, e recusa um que mexa perto do que outro mudou.
+    $apply = {
+        param([string[]] $files, [string[]] $flags)
+        $joined = "$record.tmp"
+        try {
+            $stream = [IO.File]::Create($joined)
+            try { foreach ($f in $files) { $bytes = [IO.File]::ReadAllBytes($f); $stream.Write($bytes, 0, $bytes.Length) } }
+            finally { $stream.Dispose() }
+            git -C $Sdk apply --whitespace=nowarn @flags $joined 2>&1
+        } finally { Remove-Item -LiteralPath $joined -Force -ErrorAction SilentlyContinue }
+    }
+    # Com -R, o próprio git (2.30 ou mais novo) vai do último para o primeiro.
     $undo = {
         param([string[]] $files, [string[]] $flags)
-        $reversed = @($files); [array]::Reverse($reversed)
-        $null = git -C $Sdk apply --whitespace=nowarn -R @flags @reversed 2>&1
+        $null = & $apply $files (@('-R') + $flags)
         $LASTEXITCODE -eq 0
     }
     $save = {
@@ -56,10 +67,9 @@ function Sync-GenRexSdkPatches {
         $undone = $true
     }
     if ($wanted) {
-        $out = git -C $Sdk apply --whitespace=nowarn --check @wanted 2>&1
-        if ($LASTEXITCODE -eq 0) { $out = git -C $Sdk apply --whitespace=nowarn @wanted 2>&1 }
+        $out = & $apply $wanted @()   # o git não grava nada se alguma parte não encaixar
         if ($LASTEXITCODE -ne 0) {
-            if ($undone) { $null = git -C $Sdk apply --whitespace=nowarn @old 2>&1 }   # volta ao estado em que estava
+            if ($undone) { $null = & $apply $old @() }   # volta ao estado em que estava
             throw ("os patches de patches/rexglue-sdk não encaixam no SDK em ${Sdk}: ele tem mudanças locais ou está em outra versão. " +
                    "Para voltar ao original (apaga essas mudanças): git -C third_party/rexglue-sdk checkout -- .  " +
                    "Git: $(($out | Select-Object -First 3) -join ' | ')")
