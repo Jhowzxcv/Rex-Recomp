@@ -1,0 +1,753 @@
+diff --git a/src/gpu/xenos/d3d12/command_processor.cpp b/src/gpu/xenos/d3d12/command_processor.cpp
+index 13c37406..01bed9cf 100644
+--- a/src/gpu/xenos/d3d12/command_processor.cpp
++++ b/src/gpu/xenos/d3d12/command_processor.cpp
+@@ -1125,6 +1125,7 @@ bool D3D12CommandProcessor::SetupContext() {
+   if (!texture_cache_) {
+     REXGPU_FAIL(false, "Failed to initialize the texture cache");
+   }
++  render_target_cache_->WatchResolveUsage(*shared_memory_, *texture_cache_);
+ 
+   pipeline_cache_ = std::make_unique<PipelineCache>(*this, *register_file_, *render_target_cache_,
+                                                     bindless_resources_used_);
+@@ -2303,13 +2304,6 @@ bool D3D12CommandProcessor::IssueDraw([[maybe_unused]] xenos::PrimitiveType prim
+       (pixel_shader != nullptr ? pixel_shader->GetUsedTextureMaskAfterTranslation() : 0);
+   texture_cache_->RequestTextures(used_texture_mask);
+ 
+-  // Bind the pipeline after everything that may bind other pipelines.
+-  if (current_guest_pipeline_ != pipeline_handle) {
+-    deferred_command_list_.SetPipelineStateHandle(pipeline_handle);
+-    current_guest_pipeline_ = pipeline_handle;
+-    current_external_pipeline_ = nullptr;
+-  }
+-
+   u32 draw_resolution_scale_x = texture_cache_->GetDrawResolutionScaleX();
+   u32 draw_resolution_scale_y = texture_cache_->GetDrawResolutionScaleY();
+ 
+@@ -2444,6 +2438,13 @@ bool D3D12CommandProcessor::IssueDraw([[maybe_unused]] xenos::PrimitiveType prim
+     }
+   }
+ 
++  // Bind the pipeline after everything that may bind other pipelines, requesting memory included.
++  if (current_guest_pipeline_ != pipeline_handle) {
++    deferred_command_list_.SetPipelineStateHandle(pipeline_handle);
++    current_guest_pipeline_ = pipeline_handle;
++    current_external_pipeline_ = nullptr;
++  }
++
+   D3D_PRIMITIVE_TOPOLOGY primitive_topology;
+   if (primitive_processing_result.IsTessellated()) {
+     switch (primitive_processing_result.host_primitive_type) {
+@@ -2849,6 +2850,7 @@ bool D3D12CommandProcessor::IssueCopyForCurrentTile() {
+   }
+   ReadbackResolveMode readback_mode =
+       GetReadbackResolveMode(GetD3D12Settings().readback_resolve.Get());
++  render_target_cache_->SetResolveReadByCPU(readback_mode != ReadbackResolveMode::kDisabled);
+   if (readback_mode == ReadbackResolveMode::kDisabled) {
+     u32 written_address, written_length;
+     return render_target_cache_->Resolve(physical_memory_, *shared_memory_, *texture_cache_,
+diff --git a/src/gpu/xenos/d3d12/render_target_cache.cpp b/src/gpu/xenos/d3d12/render_target_cache.cpp
+index ffe9e1c8..32c22356 100644
+--- a/src/gpu/xenos/d3d12/render_target_cache.cpp
++++ b/src/gpu/xenos/d3d12/render_target_cache.cpp
+@@ -927,6 +927,7 @@ bool D3D12RenderTargetCache::Initialize() {
+ }
+ 
+ void D3D12RenderTargetCache::ClearCache() {
++  resolve_usage_.Clear();
+   merged_tiles_render_targets_.clear();
+   merged_tiles_retired_render_targets_.clear();
+   RenderTargetCache::ClearCache();
+@@ -1037,6 +1038,25 @@ bool D3D12RenderTargetCache::Update(bool is_rasterization_done,
+   switch (GetPath()) {
+     case Path::kHostRenderTargets: {
+       RenderTarget* const* depth_and_color_render_targets = GetLastUpdateAccumulatedRenderTargets();
++      for (u32 i = 0; resolve_usage_.HasSkippedCopies() && i < 1 + xenos::kMaxColorRenderTargets;
++           ++i) {
++        const RenderTarget* render_target = depth_and_color_render_targets[i];
++        if (!render_target) {
++          continue;
++        }
++        const bool drawn_to =
++            is_rasterization_done &&
++            (i ? ((normalized_color_mask >> (4 * (i - 1))) & 0b1111) != 0
++               : (normalized_depth_control.z_enable && normalized_depth_control.z_write_enable) ||
++                     normalized_depth_control.stencil_enable);
++        if ((drawn_to && !drawing_merged_tiles_) || !GetLastUpdateTransfers()[i].empty() ||
++            (!i && !GetLastUpdateDepthFills().empty())) {
++          OnResolveSourceChange(render_target, false);
++        }
++        if (drawn_to && drawing_merged_tiles_) {
++          OnResolveSourceChange(GetMergedTilesRenderTarget(render_target->GetKey(), false), true);
++        }
++      }
+       PerformTransfersAndResolveClears(1 + xenos::kMaxColorRenderTargets,
+                                        depth_and_color_render_targets, GetLastUpdateTransfers());
+       if (!GetLastUpdateDepthFills().empty()) {
+@@ -1194,6 +1214,11 @@ bool D3D12RenderTargetCache::Resolve(IPhysicalMemory& memory, D3D12SharedMemory&
+         resolve_info.GetCopyShader(GetDrawResolutionScaleX(), GetDrawResolutionScaleY(),
+                                    copy_shader_constants, copy_group_count_x, copy_group_count_y);
+     REX_ASSERT(copy_group_count_x && copy_group_count_y);
++    resolve_usage_.OnOverwrite(resolve_info.copy_dest_extent_start,
++                               resolve_info.copy_dest_extent_length,
++                               [this](const DirectResolve& skipped, bool is_source_lost) {
++                                 return ResolveSkippedCopy(skipped, is_source_lost);
++                               });
+     if (copy_shader != draw_state::ResolveCopyShaderIndex::kUnknown) {
+       const draw_state::ResolveCopyShaderTraits& copy_shader_info =
+           draw_state::kResolveCopyShaderInfo[static_cast<size_t>(copy_shader)];
+@@ -1342,6 +1367,9 @@ bool D3D12RenderTargetCache::Resolve(IPhysicalMemory& memory, D3D12SharedMemory&
+           u64 clear_values[2];
+           clear_values[0] = resolve_info.rb_depth_clear;
+           clear_values[1] = resolve_info.GetColorClearValue();
++          for (const RenderTarget* clear_render_target : clear_render_targets) {
++            OnResolveSourceChange(clear_render_target, false);
++          }
+           PerformTransfersAndResolveClears(2, clear_render_targets, clear_transfers_, clear_values,
+                                            &clear_rectangle);
+         }
+@@ -4275,6 +4303,7 @@ D3D12RenderTargetCache::D3D12RenderTarget* D3D12RenderTargetCache::GetMergedTile
+   }
+   merged.pass = merged_tiles_pass_;
+   auto& render_target = static_cast<D3D12RenderTarget&>(*merged.render_target);
++  OnResolveSourceChange(&render_target, true);
+   DeferredCommandList& command_list = command_processor_.GetDeferredCommandList();
+   // CanMergeTiles allows only these formats.
+   if (key.is_depth) {
+@@ -4902,8 +4931,6 @@ bool D3D12RenderTargetCache::TryResolveCopyDirectly(
+   const u32 is_depth = resolve_info.IsCopyingDepth();
+   const draw_state::ResolveEDRAMLayout& edram_info = copy_constants.dest_relative.edram_info;
+   const xenos::MSAASamples msaa_samples = edram_info.msaa_samples;
+-  constexpr size_t kMaxDirectResolveParts = 4;
+-  const bool scaled = IsDrawResolutionScaled();
+   if (resolve_info.copy_dest_info.copy_dest_array ||
+       (msaa_samples != xenos::MSAASamples::k1X && msaa_samples != xenos::MSAASamples::k4X)) {
+     return false;
+@@ -4932,7 +4959,7 @@ bool D3D12RenderTargetCache::TryResolveCopyDirectly(
+   resolve_info.GetCopyEDRAMTileSpan(dump_base, dump_row_length_used, dump_rows, dump_pitch);
+   GetResolveCopyRectanglesToDump(dump_base, dump_row_length_used, dump_rows, dump_pitch,
+                                  dump_rectangles_);
+-  direct_resolve_parts_.clear();
++  direct_resolve_.parts.clear();
+   u32 owned_tiles = 0;
+   for (const ResolveCopyDumpRectangle& rectangle : dump_rectangles_) {
+     auto* render_target = static_cast<D3D12RenderTarget*>(rectangle.render_target);
+@@ -4953,25 +4980,25 @@ bool D3D12RenderTargetCache::TryResolveCopyDirectly(
+                              dispatch.height_tiles};
+       owned_tiles += part.columns * part.rows;
+       auto above = std::find_if(
+-          direct_resolve_parts_.begin(), direct_resolve_parts_.end(),
++          direct_resolve_.parts.begin(), direct_resolve_.parts.end(),
+           [&part](const DirectResolvePart& other) {
+             return other.render_target == part.render_target && other.column == part.column &&
+                    other.columns == part.columns && other.row + other.rows == part.row;
+           });
+-      if (above != direct_resolve_parts_.end()) {
++      if (above != direct_resolve_.parts.end()) {
+         above->rows += part.rows;
+         continue;
+       }
+-      if (direct_resolve_parts_.size() >= kMaxDirectResolveParts) {
++      if (direct_resolve_.parts.size() >= kMaxDirectResolveParts) {
+         return false;
+       }
+-      direct_resolve_parts_.push_back(part);
++      direct_resolve_.parts.push_back(part);
+     }
+   }
+   if (owned_tiles != dump_row_length_used * dump_rows) {
+     return false;
+   }
+-  for (const DirectResolvePart& part : direct_resolve_parts_) {
++  for (const DirectResolvePart& part : direct_resolve_.parts) {
+     const RenderTargetKey key = part.render_target->GetKey();
+     const u32 first_tile = dump_base + part.row * dump_pitch + part.column;
+     if (first_tile < key.base_tiles || first_tile >= xenos::kEDRAMTileCount ||
+@@ -4982,7 +5009,7 @@ bool D3D12RenderTargetCache::TryResolveCopyDirectly(
+   }
+   if (merged_tiles_resolve_row_) {
+     // The same tiles of the EDRAM, but of the targets that have the whole image.
+-    for (DirectResolvePart& part : direct_resolve_parts_) {
++    for (DirectResolvePart& part : direct_resolve_.parts) {
+       part.render_target = GetMergedTilesRenderTarget(part.render_target->GetKey(), false);
+       if (!part.render_target) {
+         return false;
+@@ -4990,24 +5017,118 @@ bool D3D12RenderTargetCache::TryResolveCopyDirectly(
+     }
+   }
+ 
+-  if (scaled) {
+-    // Commits from the extent start, while the bound buffer begins at the base.
+-    if (!texture_cache.CommitScaledResolveMemory(resolve_info.copy_dest_extent_start,
+-                                                 resolve_info.copy_dest_extent_length) ||
+-        !texture_cache.UpdateScaledResolveRange(
+-            resolve_info.copy_dest_base, resolve_info.copy_dest_extent_start -
+-                                             resolve_info.copy_dest_base +
+-                                             resolve_info.copy_dest_extent_length)) {
++  direct_resolve_.copy_constants = copy_constants;
++  direct_resolve_.coordinates = resolve_info.coordinate_info;
++  direct_resolve_.height_div_8 = resolve_info.height_div_8;
++  direct_resolve_.dump_base = dump_base;
++  direct_resolve_.dump_pitch = dump_pitch;
++  direct_resolve_.dest_base = resolve_info.copy_dest_base;
++  direct_resolve_.dest_extent_start = resolve_info.copy_dest_extent_start;
++  direct_resolve_.dest_extent_length = resolve_info.copy_dest_extent_length;
++  direct_resolve_.merged_tiles_row = merged_tiles_resolve_row_.value_or(0);
++  direct_resolve_.is_depth = is_depth;
++  if (!PrepareDirectResolveDestination(direct_resolve_, shared_memory, texture_cache)) {
++    return false;
++  }
++
++  // A source cleared by the same resolve would have nothing left for doing the copy later. Without
++  // bindless resources, doing it in the middle of a draw could change the descriptor heap.
++  const bool can_skip =
++      command_processor_.GetXenosSettings().skip_unread_resolves.Get() &&
++      resolve_usage_shared_memory_ && !resolve_read_by_cpu_ && bindless_resources_used_ &&
++      !(is_depth ? resolve_info.IsClearingDepth() : resolve_info.IsClearingColor());
++  if (resolve_usage_.OnCopy(resolve_info.copy_dest_extent_start,
++                            resolve_info.copy_dest_extent_length, is_depth, can_skip,
++                            merged_tiles_resolve_row_.has_value())) {
++    resolve_usage_.SetSkipped(DirectResolve(direct_resolve_));
++    return true;
++  }
++  return ResolveCopyDirectly(direct_resolve_, shared_memory, texture_cache, false);
++}
++
++void D3D12RenderTargetCache::WatchResolveUsage(D3D12SharedMemory& shared_memory,
++                                               D3D12TextureCache& texture_cache) {
++  resolve_usage_shared_memory_ = &shared_memory;
++  resolve_usage_texture_cache_ = &texture_cache;
++  shared_memory.SetRequestCallback([this](u32 start, u32 length) {
++    if (!resolving_skipped_copy_) {
++      resolve_usage_.OnRequest(start, length,
++                               [this](const DirectResolve& skipped, bool is_source_lost) {
++                                 return ResolveSkippedCopy(skipped, is_source_lost);
++                               });
++    }
++  });
++}
++
++bool D3D12RenderTargetCache::ResolveSkippedCopy(const DirectResolve& resolve, bool is_source_lost) {
++  D3D12SharedMemory& shared_memory = *resolve_usage_shared_memory_;
++  {
++    auto lock = shared_memory.AcquireLock();
++    if (!shared_memory.IsRangeValid(lock, resolve.dest_extent_start, resolve.dest_extent_length)) {
++      // The CPU has written something else there.
+       return false;
+     }
+-  } else if (!shared_memory.RequestRange(resolve_info.copy_dest_extent_start,
+-                                         resolve_info.copy_dest_extent_length)) {
+-    return false;
+   }
++  if (is_source_lost) {
++    REXGPU_WARN("What is read in {:08X}-{:08X} is some frames old, the last copies were skipped",
++                resolve.dest_extent_start, resolve.dest_extent_start + resolve.dest_extent_length);
++    return true;
++  }
++  resolving_skipped_copy_ = true;
++  if (!PrepareDirectResolveDestination(resolve, shared_memory, *resolve_usage_texture_cache_) ||
++      !ResolveCopyDirectly(resolve, shared_memory, *resolve_usage_texture_cache_, true)) {
++    REXGPU_ERROR("D3D12RenderTargetCache: Failed to do a skipped copy to the memory");
++  }
++  resolving_skipped_copy_ = false;
++  return true;
++}
++
++void D3D12RenderTargetCache::OnResolveSourceChange(const RenderTarget* render_target,
++                                                   bool is_merged_tiles) {
++  if (!render_target) {
++    return;
++  }
++  const auto is_source = [render_target](const DirectResolve& skipped) {
++    return std::ranges::any_of(skipped.parts, [render_target](const DirectResolvePart& part) {
++      return part.render_target == render_target;
++    });
++  };
++  if (is_merged_tiles) {
++    resolve_usage_.OnSourceLost(is_source);
++  } else {
++    resolve_usage_.OnSourceChange(is_source, [this](const DirectResolve& skipped, bool) {
++      return ResolveSkippedCopy(skipped, false);
++    });
++  }
++}
++
++bool D3D12RenderTargetCache::PrepareDirectResolveDestination(const DirectResolve& resolve,
++                                                             D3D12SharedMemory& shared_memory,
++                                                             D3D12TextureCache& texture_cache) {
++  if (!IsDrawResolutionScaled()) {
++    return shared_memory.RequestRange(resolve.dest_extent_start, resolve.dest_extent_length);
++  }
++  // Commits from the extent start, while the bound buffer begins at the base.
++  return texture_cache.CommitScaledResolveMemory(resolve.dest_extent_start,
++                                                 resolve.dest_extent_length) &&
++         texture_cache.UpdateScaledResolveRange(
++             resolve.dest_base,
++             resolve.dest_extent_start - resolve.dest_base + resolve.dest_extent_length);
++}
++
++bool D3D12RenderTargetCache::ResolveCopyDirectly(const DirectResolve& resolve,
++                                                 D3D12SharedMemory& shared_memory,
++                                                 D3D12TextureCache& texture_cache,
++                                                 bool restore_states) {
++  const bool scaled = IsDrawResolutionScaled();
++  const u32 is_depth = resolve.is_depth;
++  const u32 dump_base = resolve.dump_base;
++  const u32 dump_pitch = resolve.dump_pitch;
++  const xenos::MSAASamples msaa_samples =
++      resolve.copy_constants.dest_relative.edram_info.msaa_samples;
+   const bool dest_descriptor_needed = scaled || !bindless_resources_used_;
+   const u32 descriptors_per_part = 1 + is_depth;
+-  const u32 source_descriptor_count =
+-      descriptors_per_part * static_cast<u32>(direct_resolve_parts_.size());
++  const u32 source_descriptor_count = descriptors_per_part * static_cast<u32>(resolve.parts.size());
+   gpu::d3d12::objects::DescriptorCPUGPUHandlePair descriptors[2 * kMaxDirectResolveParts + 1];
+   if (!command_processor_.RequestOneUseSingleViewDescriptors(
+           source_descriptor_count + static_cast<u32>(dest_descriptor_needed), descriptors)) {
+@@ -5029,8 +5150,9 @@ bool D3D12RenderTargetCache::TryResolveCopyDirectly(
+   }
+ 
+   ID3D12Device* device = command_processor_.GetD3D12Provider().GetDevice();
+-  for (size_t i = 0; i < direct_resolve_parts_.size(); ++i) {
+-    D3D12RenderTarget& render_target = *direct_resolve_parts_[i].render_target;
++  D3D12_RESOURCE_STATES source_states[kMaxDirectResolveParts];
++  for (size_t i = 0; i < resolve.parts.size(); ++i) {
++    D3D12RenderTarget& render_target = *resolve.parts[i].render_target;
+     device->CopyDescriptorsSimple(1, descriptors[descriptors_per_part * i].first,
+                                   render_target.GetDescriptorSRV().GetHandle(),
+                                   D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
+@@ -5039,10 +5161,10 @@ bool D3D12RenderTargetCache::TryResolveCopyDirectly(
+                                     render_target.GetDescriptorSRVStencil().GetHandle(),
+                                     D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
+     }
+-    command_processor_.PushTransitionBarrier(
+-        render_target.GetResource(),
+-        render_target.SetResourceState(D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE),
+-        D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
++    source_states[i] =
++        render_target.SetResourceState(D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
++    command_processor_.PushTransitionBarrier(render_target.GetResource(), source_states[i],
++                                             D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+   }
+   if (scaled) {
+     texture_cache.TransitionCurrentScaledResolveRange(D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+@@ -5061,11 +5183,11 @@ bool D3D12RenderTargetCache::TryResolveCopyDirectly(
+   const u32 scale_y = GetDrawResolutionScaleY();
+   const i32 tile_width = static_cast<i32>((xenos::kEDRAMTileWidthSamples >> msaa_4x) * scale_x);
+   const i32 tile_height = static_cast<i32>((xenos::kEDRAMTileHeightSamples >> msaa_4x) * scale_y);
+-  const draw_state::ResolveCoordinates& coordinates = resolve_info.coordinate_info;
++  const draw_state::ResolveCoordinates& coordinates = resolve.coordinates;
+   const i32 area_width = static_cast<i32>(coordinates.width_div_8 * 8 * scale_x);
+-  const i32 area_height = static_cast<i32>(resolve_info.height_div_8 * 8 * scale_y);
+-  for (size_t i = 0; i < direct_resolve_parts_.size(); ++i) {
+-    const DirectResolvePart& part = direct_resolve_parts_[i];
++  const i32 area_height = static_cast<i32>(resolve.height_div_8 * 8 * scale_y);
++  for (size_t i = 0; i < resolve.parts.size(); ++i) {
++    const DirectResolvePart& part = resolve.parts[i];
+     const RenderTargetKey key = part.render_target->GetKey();
+     // The area may start in the middle of its first tile, and end in the middle of the last.
+     const i32 part_x = static_cast<i32>(part.column) * tile_width -
+@@ -5082,9 +5204,9 @@ bool D3D12RenderTargetCache::TryResolveCopyDirectly(
+     const u32 source_tile = dump_base + part.row * dump_pitch + part.column - key.base_tiles;
+     const i32 source_x = static_cast<i32>(source_tile % dump_pitch) * tile_width + (x0 - part_x);
+     const i32 source_y = static_cast<i32>(source_tile / dump_pitch) * tile_height + (y0 - part_y) +
+-                         static_cast<i32>(merged_tiles_resolve_row_.value_or(0) * scale_y);
++                         static_cast<i32>(resolve.merged_tiles_row * scale_y);
+     DirectResolveConstants constants;
+-    constants.copy = copy_constants;
++    constants.copy = resolve.copy_constants;
+     constants.part_origin = static_cast<u32>(x0 | (y0 << 16));
+     constants.part_width = static_cast<u32>(x1 - x0);
+     constants.source_origin = static_cast<u32>(source_x | (source_y << 16));
+@@ -5107,6 +5229,15 @@ bool D3D12RenderTargetCache::TryResolveCopyDirectly(
+   } else {
+     shared_memory.MarkUAVWritesCommitNeeded();
+   }
++  if (restore_states) {
++    // In reverse, as parts may be of the same render target.
++    for (size_t i = resolve.parts.size(); i--;) {
++      D3D12RenderTarget& render_target = *resolve.parts[i].render_target;
++      command_processor_.PushTransitionBarrier(render_target.GetResource(),
++                                               render_target.SetResourceState(source_states[i]),
++                                               source_states[i]);
++    }
++  }
+   return true;
+ }
+ 
+diff --git a/src/gpu/xenos/d3d12/render_target_cache.h b/src/gpu/xenos/d3d12/render_target_cache.h
+index f7904211..c768f426 100644
+--- a/src/gpu/xenos/d3d12/render_target_cache.h
++++ b/src/gpu/xenos/d3d12/render_target_cache.h
+@@ -36,6 +36,7 @@
+ #include "gpu/xenos/host/d3d12/d3d12_provider.h"
+ #include "gpu/xenos/host/d3d12/d3d12_upload_buffer_pool.h"
+ #include "gpu/xenos/host/d3d12/d3d12_objects.h"
++#include "gpu/xenos/resolve_usage.h"
+ #include "gpu/xenos/tiled_pass.h"
+ namespace rex::gpu::d3d12 {
+ 
+@@ -94,6 +95,15 @@ class D3D12RenderTargetCache final : public RenderTargetCache {
+   bool Resolve(IPhysicalMemory& memory, D3D12SharedMemory& shared_memory,
+                D3D12TextureCache& texture_cache, u32& written_address_out, u32& written_length_out);
+ 
++  /**
++   * Makes the copies skipped by Resolve, see ResolveUsage, be done when the shared memory is
++   * requested. Requesting it may bind a compute pipeline then, but the render targets are left in
++   * the states they were in.
++   */
++  void WatchResolveUsage(D3D12SharedMemory& shared_memory, D3D12TextureCache& texture_cache);
++  /** Whether the next Resolve must copy even if the GPU doesn't read the memory. */
++  void SetResolveReadByCPU(bool read) { resolve_read_by_cpu_ = read; }
++
+   /** What the last Resolve did, for TiledPass. */
+   const TiledPass::ResolveResult& GetLastResolveResult() const { return last_resolve_result_; }
+ 
+@@ -621,6 +631,21 @@ class D3D12RenderTargetCache final : public RenderTargetCache {
+     u32 columns, rows;
+   };
+ 
++  static constexpr size_t kMaxDirectResolveParts = 4;
++
++  /** Everything that ResolveCopyDirectly needs. */
++  struct DirectResolve {
++    draw_state::ResolveCopyShaderConstants copy_constants;
++    draw_state::ResolveCoordinates coordinates;
++    u32 height_div_8;
++    u32 dump_base, dump_pitch;
++    u32 dest_base, dest_extent_start, dest_extent_length;
++    /** Where the area begins in targets as high as the image, see SetMergedTilesResolveRow. */
++    u32 merged_tiles_row;
++    bool is_depth;
++    std::vector<DirectResolvePart> parts;
++  };
++
+   /**
+    * Returns the transfer pipelines for a shader key, creating them on first use, or null if
+    * creation failed. Returns one pipeline writing color or depth (or stencil via SV_StencilRef),
+@@ -673,6 +698,26 @@ class D3D12RenderTargetCache final : public RenderTargetCache {
+   bool TryResolveCopyDirectly(const draw_state::ResolveRequest& resolve_info,
+                               const draw_state::ResolveCopyShaderConstants& copy_constants,
+                               D3D12SharedMemory& shared_memory, D3D12TextureCache& texture_cache);
++  /** Makes the destination of the resolve usable by the GPU, and current with scaling. */
++  bool PrepareDirectResolveDestination(const DirectResolve& resolve,
++                                       D3D12SharedMemory& shared_memory,
++                                       D3D12TextureCache& texture_cache);
++  /** @param restore_states Whether the render targets may be bound already for the next draw. */
++  bool ResolveCopyDirectly(const DirectResolve& resolve, D3D12SharedMemory& shared_memory,
++                           D3D12TextureCache& texture_cache, bool restore_states);
++  /**
++   * Does a copy that was skipped, unless its source was lost, or the memory already has something
++   * else.
++   *
++   * @return False if the memory has something else.
++   */
++  bool ResolveSkippedCopy(const DirectResolve& resolve, bool is_source_lost);
++  /**
++   * Must be called before something else is written to a render target. Does the skipped copies
++   * from it, or gives up on them if it's a target for merged tiles. The title usually writes to the
++   * depth of the scene after copying it.
++   */
++  void OnResolveSourceChange(const RenderTarget* render_target, bool is_merged_tiles);
+ 
+   /**
+    * Writes host render target contents within the rectangles from
+@@ -726,7 +771,14 @@ class D3D12RenderTargetCache final : public RenderTargetCache {
+   std::vector<DumpInvocation> dump_invocations_;
+ 
+   /** Temporary storage for TryResolveCopyDirectly. */
+-  std::vector<DirectResolvePart> direct_resolve_parts_;
++  DirectResolve direct_resolve_;
++
++  ResolveUsage<DirectResolve> resolve_usage_;
++  bool resolve_read_by_cpu_ = false;
++  bool resolving_skipped_copy_ = false;
++  /** Set by WatchResolveUsage. */
++  D3D12SharedMemory* resolve_usage_shared_memory_ = nullptr;
++  D3D12TextureCache* resolve_usage_texture_cache_ = nullptr;
+ 
+   ID3D12RootSignature* dump_root_signature_color_ = nullptr;
+   ID3D12RootSignature* dump_root_signature_depth_ = nullptr;
+diff --git a/src/gpu/xenos/resolve_usage.h b/src/gpu/xenos/resolve_usage.h
+new file mode 100644
+index 00000000..26b0d061
+--- /dev/null
++++ b/src/gpu/xenos/resolve_usage.h
+@@ -0,0 +1,201 @@
++/**
++ * @file        gpu/xenos/resolve_usage.h
++ *
++ * @brief       Rex-Recomp: finds the copies of render targets to the memory that are never read.
++ *
++ *              A title can copy an image to the memory in every frame without anything reading it
++ *              before the next copy overwrites it, the depth of the scene for instance. This is
++ *              nearly free on the console, but not on the host. All reads of the memory by the GPU
++ *              request the range first, so it's known if a copy was read. When the last ones of a
++ *              range were not, the next is skipped, and what it needs is kept. If something does
++ *              read it, the copy is done late, just before that.
++ *
++ *              The source must still have the same contents by then, so the backend does the
++ *              skipped copy when it's about to change them. Where that would happen all the time,
++ * it reports the contents as lost instead. Such a copy is not skipped every time, so what is read
++ * then is at most some frames old, once: after every copy that was skipped but read, many more
++ * unread ones are needed before skipping again. This class only decides; the backend copies.
++ */
++
++#pragma once
++
++#include <algorithm>
++#include <cstddef>
++#include <optional>
++#include <unordered_map>
++#include <utility>
++#include <vector>
++
++#include <rex/types.h>
++
++namespace rex::gpu {
++
++/** @tparam SkippedCopy What the backend needs for doing a skipped copy later. */
++template <typename SkippedCopy>
++class ResolveUsage {
++ public:
++  /** Copies in a row that must be overwritten without being read, before skipping the next. */
++  static constexpr u32 kUnreadCopiesNeeded = 60;
++  /** Increase of that number for every skipped copy that was read. */
++  static constexpr u32 kUnreadCopiesNeededFactor = 8;
++  static constexpr u32 kMaxUnreadCopiesNeeded = u32{1} << 24;
++  /** Copies skipped in a row when the contents of the source can be lost. */
++  static constexpr u32 kMaxSkippedCopiesOfLosable = 15;
++
++  /**
++   * Reports that the memory is about to be read, or written by something else than a copy.
++   *
++   * @param copy_late Function that does a skipped copy, unless the contents of the source were
++   * lost, which is its second parameter. Returns false if the copy is not needed anymore.
++   */
++  template <typename CopyLate>
++  void OnRequest(u32 start, u32 length, CopyLate&& copy_late) {
++    const u64 end = u64{start} + length;
++    if (start >= tracked_end_ || end <= tracked_start_) {
++      return;
++    }
++    for (size_t i = 0; i < copies_.size();) {
++      if (start >= copies_[i].end || end <= copies_[i].start) {
++        ++i;
++        continue;
++      }
++      Copy copy = Remove(i);
++      copy.history->unread_copies = 0;
++      if (copy.skipped && copy_late(*copy.skipped, copy.lost)) {
++        u32& needed = copy.history->unread_copies_needed;
++        needed = std::min(needed * kUnreadCopiesNeededFactor, kMaxUnreadCopiesNeeded);
++      }
++    }
++    UpdateTrackedRange();
++  }
++
++  /**
++   * Reports that a copy is about to overwrite the memory. Must be called for all of them, before
++   * anything else is done for the copy.
++   *
++   * @param copy_late See OnRequest. Used for copies that are overwritten only in part.
++   */
++  template <typename CopyLate>
++  void OnOverwrite(u32 start, u32 length, CopyLate&& copy_late) {
++    const u64 end = u64{start} + length;
++    overwrote_same_range_ = false;
++    for (size_t i = 0; i < copies_.size();) {
++      if (start > copies_[i].start || end < copies_[i].end) {
++        ++i;
++        continue;
++      }
++      overwrote_same_range_ |= start == copies_[i].start && end == copies_[i].end;
++      ++copies_[i].history->unread_copies;
++      Remove(i);
++    }
++    OnRequest(start, length, copy_late);
++    UpdateTrackedRange();
++  }
++
++  /**
++   * Reports the copy that OnOverwrite was called for, and decides if it is skipped. Then SetSkipped
++   * must be called.
++   *
++   * @param can_skip Whether the backend is able to do the copy later.
++   * @param losable Whether OnSourceLost may be called for the source.
++   */
++  bool OnCopy(u32 start, u32 length, bool is_depth, bool can_skip, bool losable) {
++    // The title may copy twice to a range that is read only after the second copy. They must not be
++    // mistaken for each other, so the history depends on whether the previous copy was read.
++    History& history = histories_[(u64{start} << 32) | (u64{length} << 2) | (u64{is_depth} << 1) |
++                                  u64{overwrote_same_range_}];
++    copies_.push_back({start, u64{start} + length, &history, std::nullopt, false});
++    UpdateTrackedRange();
++    if (!can_skip || history.unread_copies < history.unread_copies_needed ||
++        (losable && history.skipped_copies >= kMaxSkippedCopiesOfLosable)) {
++      history.skipped_copies = 0;
++      return false;
++    }
++    ++history.skipped_copies;
++    return true;
++  }
++
++  /** Whether any copy was skipped, and can still be done. */
++  bool HasSkippedCopies() const {
++    return std::ranges::any_of(copies_,
++                               [](const Copy& copy) { return copy.skipped && !copy.lost; });
++  }
++
++  /**
++   * Does the skipped copies whose source is about to be changed, while they still can be done.
++   *
++   * @param is_source Function that returns whether a skipped copy is from what will be changed.
++   * @param copy_late See OnRequest.
++   */
++  template <typename IsSource, typename CopyLate>
++  void OnSourceChange(IsSource&& is_source, CopyLate&& copy_late) {
++    for (Copy& copy : copies_) {
++      if (copy.skipped && !copy.lost && is_source(*copy.skipped)) {
++        copy_late(*copy.skipped, false);
++        copy.skipped.reset();
++      }
++    }
++  }
++
++  /** Reports that the skipped copies from something can't be done anymore. */
++  template <typename IsSource>
++  void OnSourceLost(IsSource&& is_source) {
++    for (Copy& copy : copies_) {
++      copy.lost |= copy.skipped && is_source(*copy.skipped);
++    }
++  }
++
++  /** Keeps what is needed for doing the copy last passed to OnCopy, that was skipped. */
++  void SetSkipped(SkippedCopy&& skipped) { copies_.back().skipped = std::move(skipped); }
++
++  /** Forgets the skipped copies, whose sources don't exist anymore. */
++  void Clear() {
++    copies_.clear();
++    histories_.clear();
++    UpdateTrackedRange();
++  }
++
++ private:
++  struct History {
++    u32 unread_copies = 0;
++    u32 skipped_copies = 0;
++    u32 unread_copies_needed = kUnreadCopiesNeeded;
++  };
++
++  /** The last copy to a range, if it was not read yet. The ranges never overlap. */
++  struct Copy {
++    u32 start;
++    u64 end;
++    History* history;
++    std::optional<SkippedCopy> skipped;
++    /** Whether the source of the skipped copy has something else now. */
++    bool lost;
++  };
++
++  Copy Remove(size_t index) {
++    Copy copy = std::move(copies_[index]);
++    if (index + 1 != copies_.size()) {
++      copies_[index] = std::move(copies_.back());
++    }
++    copies_.pop_back();
++    return copy;
++  }
++
++  void UpdateTrackedRange() {
++    tracked_start_ = UINT32_MAX;
++    tracked_end_ = 0;
++    for (const Copy& copy : copies_) {
++      tracked_start_ = std::min(tracked_start_, copy.start);
++      tracked_end_ = std::max(tracked_end_, copy.end);
++    }
++  }
++
++  std::vector<Copy> copies_;
++  /** Covers all of copies_, as most of the requests are for memory far from it. */
++  u32 tracked_start_ = UINT32_MAX;
++  u64 tracked_end_ = 0;
++  std::unordered_map<u64, History> histories_;
++  bool overwrote_same_range_ = false;
++};
++
++}  // namespace rex::gpu
+diff --git a/src/gpu/xenos/shared_memory.cpp b/src/gpu/xenos/shared_memory.cpp
+index 05ec0ffd..eb015a3e 100644
+--- a/src/gpu/xenos/shared_memory.cpp
++++ b/src/gpu/xenos/shared_memory.cpp
+@@ -364,6 +364,11 @@ bool SharedMemory::RequestRanges(const std::pair<u32, u32>* ranges, size_t count
+   if (merged_ranges.empty()) {
+     return true;
+   }
++  if (request_callback_) {
++    for (const std::pair<u32, u32>& range : merged_ranges) {
++      request_callback_(range.first, range.second);
++    }
++  }
+ 
+   REX_PROFILE_SCOPE("gpu");
+ 
+@@ -480,6 +485,9 @@ bool SharedMemory::RequestRange(u32 start, u32 length) {
+   if (start > kBufferSize || (kBufferSize - start) < length) {
+     return false;
+   }
++  if (request_callback_) {
++    request_callback_(start, length);
++  }
+ 
+   REX_PROFILE_SCOPE("gpu");
+ 
+diff --git a/src/gpu/xenos/shared_memory.h b/src/gpu/xenos/shared_memory.h
+index a6ea2531..2f81e4cc 100644
+--- a/src/gpu/xenos/shared_memory.h
++++ b/src/gpu/xenos/shared_memory.h
+@@ -12,6 +12,7 @@
+ #pragma once
+ 
+ #include <cstdint>
++#include <functional>
+ #include <memory>
+ #include <mutex>
+ #include <utility>
+@@ -93,6 +94,13 @@ class REX_GPU_XENOS_API SharedMemory : public rex::NonCopyable, public IPhysical
+    */
+   bool RequestRanges(const std::pair<u32, u32>* ranges, size_t count);
+   bool RequestRange(u32 start, u32 length);
++  /**
++   * Rex-Recomp: sets a function called with every requested range, before anything else is done for
++   * it. It may write to the memory on the GPU, and request the range that it writes.
++   */
++  void SetRequestCallback(std::function<void(u32 start, u32 length)> callback) {
++    request_callback_ = std::move(callback);
++  }
+ 
+   /**
+    * Marks the range as modified by the CPU and invalidates GPU written pages inside it. Unless
+@@ -195,6 +203,8 @@ class REX_GPU_XENOS_API SharedMemory : public rex::NonCopyable, public IPhysical
+   ScopeGuard write_listener_;
+   bool write_listener_registered_ = false;
+ 
++  std::function<void(u32 start, u32 length)> request_callback_;
++
+   /** Ranges to upload, generated by RequestRanges. */
+   std::vector<std::pair<u32, u32>> upload_ranges_;
+ 
+diff --git a/src/gpu/xenos/xenos_settings.h b/src/gpu/xenos/xenos_settings.h
+index 21b32b84..f69023d2 100644
+--- a/src/gpu/xenos/xenos_settings.h
++++ b/src/gpu/xenos/xenos_settings.h
+@@ -115,6 +115,10 @@ class XenosSettings : public SettingOwner {
+               "Use full range for SNORM16 render targets");
+   REX_SETTING(bool, direct_host_resolve, true,
+               "Resolve from host render targets to shared memory when possible");
++  REX_SETTING(
++      bool, skip_unread_resolves, true,
++      "Don't copy render targets to the memory if the previous copies to the same place were never "
++      "read. If something reads it after all, the copy is done then (Direct3D 12)");
+   REX_SETTING(bool, merge_tiled_draws, true,
+               "Draw the image once, not once for each tile that fits in the EDRAM, when the title "
+               "uses predicated tiling (Direct3D 12)");

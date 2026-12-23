@@ -25,17 +25,17 @@ em `docs/KNOWN_ISSUES.md`).
 | # | Missão | Xenia Canary | Port | Evidência |
 |---|---|---|---|---|
 | 1 | Queda livre (tutorial "Use the Left Stick to move Rex and collect the Nanites") | não testado | **boot** (em teste) — cutscene, destroços, Boogie Pack, dano, morte e checkpoint funcionam, sem defeito observado; o fim da fase ainda não foi alcançado | T-017, T-019, T-021 |
-| `level_1` | Deserto | não testado | **boot** — 3 min de jogo | T-033 |
-| `level_2` | Selva | não testado | **boot** — 3 min de jogo, com lutas | T-033 |
-| `level_3` | Hotel | não testado | **boot** — 3 min de jogo, com lutas | T-033 |
-| `level_4` | Base Providence (missão) | não testado | **boot** — 3 min de jogo | T-033 |
-| `level_5` | Ruínas | não testado | **boot** — 3 min de jogo | T-033 |
-| `level_7` | Floresta à noite | não testado | **boot** — 3 min de jogo, com lutas, morte e Restart | T-033 |
-| `level_8` | Floresta de céu vermelho | não testado | **boot** — 3 min de jogo | T-033 |
-| `action_1` | Queda livre (a missão 1) | não testado | **boot** — 3 min de jogo, morte e Restart | T-033 |
-| `action_2` | Perseguição de moto | não testado | **boot** — 3 min de jogo, morte e Restart | T-033 |
-| `action_3` | Segunda queda livre | não testado | **boot** — 3 min de jogo | T-033 |
-| `hub_1` a `hub_5` | Base Providence entre as missões | não testado | **boot** — 3 min em cada | T-033 |
+| `level_1` | Deserto | não testado | **boot** — 3 min de jogo | T-033, T-040 |
+| `level_2` | Selva | não testado | **boot** — 3 min de jogo, com lutas | T-033, T-040 |
+| `level_3` | Hotel | não testado | **boot** — 3 min de jogo, com lutas | T-033, T-040 |
+| `level_4` | Base Providence (missão) | não testado | **boot** — 3 min de jogo | T-033, T-040 |
+| `level_5` | Ruínas | não testado | **boot** — 3 min de jogo | T-033, T-040 |
+| `level_7` | Floresta à noite | não testado | **boot** — 3 min de jogo, com lutas, morte e Restart | T-033, T-040 |
+| `level_8` | Floresta de céu vermelho | não testado | **boot** — 3 min de jogo | T-033, T-040 |
+| `action_1` | Queda livre (a missão 1) | não testado | **boot** — 3 min de jogo, morte e Restart | T-033, T-040 |
+| `action_2` | Perseguição de moto | não testado | **boot** — 3 min de jogo, morte e Restart | T-033, T-040 |
+| `action_3` | Segunda queda livre | não testado | **boot** — 3 min de jogo | T-033, T-040 |
+| `hub_1` a `hub_5` | Base Providence entre as missões | não testado | **boot** — 3 min em cada | T-033, T-040 |
 
 Repetido na versão com os patches 6 a 9, com outros roteiros, também sem crash (T-037).
 Nas linhas da T-033 cada missão foi aberta direto (D-025) e jogada por um roteiro de

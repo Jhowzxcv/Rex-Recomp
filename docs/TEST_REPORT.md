@@ -498,3 +498,42 @@ Só entra aqui o que foi executado, com data, comando e resultado real.
   integrada, 1×. **15 de 15 até o limite de tempo, nenhum crash, nenhum erro novo no log.**
 - 75 capturas revisadas: imagem correta em todas. FPS não medido aqui: outros testes rodavam
   na mesma placa.
+
+### T-038 Cópias que nada lê (2026-12-23, Release, janela invisível)
+- **Ganho** do D-031 contra a versão da T-034, placa integrada, 2 rodadas intercaladas de cada,
+  janela de 20 a 50 s depois da carga. Em nenhuma cena as rodadas das duas versões se
+  sobrepõem:
+
+  | Trecho | Antes | Depois | Ganho |
+  |---|---|---|---|
+  | Selva (`level_2`), 2× | 20,7 FPS | 23,2 FPS | **+12%** |
+  | Selva (`level_2`), 1× | 62,5 FPS | 65,8 FPS | +5% |
+  | Floresta (`level_7`), 1× | 66,0 FPS | 69,9 FPS | +6% |
+  | Hotel (`level_3`), 1× | 97,8 FPS | 106,4 FPS | +9% |
+  | Queda livre (`action_1`), 1× | 83,1 FPS | 90,8 FPS | +9% |
+  | Base (`hub_1`), 1× | 99,5 FPS | 107,5 FPS | +8% |
+
+- **Placa dedicada** (RTX, sincronia vertical ligada, outro jogo aberto): 59 a 60 FPS na selva,
+  imagem correta. É conferência, não medição de ganho.
+
+### T-039 Cópias que nada lê: comparação de imagem (2026-12-23)
+- Build que faz toda cópia pulável do jeito normal, guarda o resultado, enche a memória com um
+  valor-sentinela, refaz a cópia pelo caminho atrasado e compara os dois bit a bit.
+- **15 missões e bases em 1×:** 253 bilhões de pixels de cor, 21,5 bilhões de profundidade das
+  sombras e 22,4 bilhões de profundidade da cena: **0 diferentes**.
+- **3 missões em 2×:** 67,7, 11,6 e 8,8 bilhões: **0 diferentes**.
+- **Controles negativos** (selva): origem deslocada de um pixel muda 3,9 bilhões de cor; sem a
+  proteção que copia antes de a origem mudar, 5 milhões de pixels de sombra saem errados.
+- A checagem reprovou a primeira versão, que devolvia a profundidade da cena depois de o jogo
+  já ter desenhado por cima (97% errado). A regra foi refeita (D-031).
+- **O que não cobre:** um efeito que leia a profundidade da cena e que não apareça nesses
+  trechos (P-007).
+- **Lógica:** `tests/cpp/test_resolve_usage.cpp`.
+
+### T-040 Resistência em todas as missões, versão da T-038 (2026-12-23, Release, janela invisível)
+- Como a T-037, com outros roteiros: 15 missões e bases, 3 min de jogo em cada, placa
+  integrada, 1×. **15 de 15 até o limite de tempo, nenhum crash, nenhum erro novo no log** e
+  nenhum aviso de cópia atrasada (P-007).
+- 75 capturas revisadas: imagem correta em todas.
+- FPS mediano de jogo nas missões que rodaram sozinhas na placa: 84 a 88 nas três de ação, 102
+  a 115 nas cinco bases.

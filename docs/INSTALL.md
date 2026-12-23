@@ -162,6 +162,7 @@ Configurações úteis (linha de comando `--nome=valor` ou `genrex.toml`):
 | `gpu.xenos.direct_host_resolve` | `true` | `false` volta a passar pela cópia da EDRAM nos resolves (D-024); mais lento, para tirar dúvida de imagem |
 | `gpu.xenos.merge_tiled_draws` | `true` | `false` volta a desenhar cada objeto três vezes, uma por faixa da imagem (D-026); mais lento, para tirar dúvida de imagem |
 | `gpu.xenos.load_textures_directly` | `true` | `false` volta a converter as texturas passando por um buffer (D-028); mais lento, para tirar dúvida de imagem |
+| `gpu.xenos.skip_unread_resolves` | `true` | `false` volta a fazer as cópias de imagem que nada lê (D-031); mais lento, para tirar dúvida de imagem |
 | `apu.gain` | `1.0` | volume geral |
 | `hid.vibration` | `true` | vibração |
 

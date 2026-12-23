@@ -508,3 +508,42 @@ fazia duas divisões por leitura, em cada pixel: 27 divisões no maior shader da
   continuam como eram.
 - **Diferença de resultado:** só o arredondamento da última casa (multiplicar pelo inverso em
   vez de dividir).
+
+## D-031 — Cópias que nada lê (2026-12-23)
+
+Em cada quadro o jogo copia para a memória a profundidade da cena e, duas vezes, a imagem
+final. Nas 11 missões e bases observadas, nada lia a profundidade nem a primeira das duas
+imagens antes de a cópia seguinte passar por cima. No console isso é quase de graça; na placa
+integrada custava 1 ms por quadro em 1× e 5 ms em 2×.
+
+- **O que muda:** toda leitura da memória pela placa passa por um ponto só do SDK, então dá
+  para saber se uma cópia foi lida. Depois de 60 cópias seguidas sem leitura no mesmo lugar, a
+  próxima é pulada, e o necessário para fazê-la fica guardado (`resolve_usage.h`).
+- **Se algo ler,** a cópia é feita naquele momento, antes da leitura. Se a imagem de origem for
+  mudar antes disso, a cópia é feita antes da mudança. Nos dois casos o conteúdo é o mesmo de
+  sempre.
+- **A exceção é a profundidade da cena:** o jogo sempre desenha por cima dela depois de copiar, e
+  copiar antes disso seria não ganhar nada. Por isso uma em cada 16 cópias dela é feita mesmo
+  assim. Se um efeito passar a lê-la, o primeiro quadro usa uma profundidade de até 15 quadros
+  atrás; do segundo em diante, a certa. O log avisa ("is some frames old"), e cada engano
+  multiplica por 8 o número de cópias sem leitura exigido antes de pular de novo.
+- **Primeira versão, descartada:** fazia a cópia atrasada da profundidade no fim da cena. A
+  comparação mostrou 97% dos pixels errados, porque o jogo cobre a tela com um retângulo antes
+  disso.
+- **O que entra:** Direct3D 12, com o resolve direto (D-024) e sem a leitura das cópias pela CPU
+  (`readback_resolve`, desligada por padrão).
+- **Volta ao comportamento anterior:** `skip_unread_resolves = false` em `[gpu.xenos]`.
+
+## D-032 — Tentativas de otimização que não renderam (2026-12-23)
+
+Ficam registradas para não serem refeitas. Todas davam imagem correta e foram descartadas por
+não ganharem nada que a medição separe do ruído (selva, 1×, placa integrada, 62 FPS):
+
+| Tentativa | Resultado | Por quê |
+|---|---|---|
+| Tirar o laço que envolve cada shader traduzido quando ele não tem desvios | +0,9%, dentro da variação; −0,2% em 2× | o driver já desfaz um laço que roda uma vez |
+| Escolher o teste e a máscara de transparência por desenho, não por pixel | +0,7%, dentro da variação | a escolha vem de uma constante e custa quase nada |
+| Mandar ao shader de pixel só os valores interpolados que ele lê | 0% | o driver já descarta os que não são lidos |
+
+A lição: o que o driver consegue ver sozinho ele já faz. Rendeu tirar o que ele não pode saber:
+regras de aritmética do console, passagens repetidas e cópias inúteis.
