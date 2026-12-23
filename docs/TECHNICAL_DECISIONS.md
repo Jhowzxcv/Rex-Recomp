@@ -305,3 +305,47 @@ e do antivírus, não do projeto. Decisões:
   `-ExecutionPolicy` (o padrão dele, RemoteSigned, basta para um clone). Reduz
   o risco de falso positivo, sem garantia. Quem baixou o ZIP (sem submódulo)
   recebe a instrução do `git clone` antes de qualquer script rodar.
+
+## D-021 — Correções do SDK como patches aplicados no build (2026-12-23)
+
+O gargalo do jogo é a placa de vídeo, e o código que gera os shaders é do SDK. O
+submódulo continua apontando para o repositório oficial, na versão fixada (D-001);
+as mudanças do projeto ficam em `patches/rexglue-sdk/*.patch`.
+
+- `scripts/lib/sdk-patches.ps1` roda no início do `build-sdk` e do `build-game`.
+  Já aplicado: não toca nos arquivos (o build incremental continua valendo). Patch
+  novo, alterado ou retirado: desfaz o conjunto antigo, guardado na pasta git do
+  submódulo, e aplica o atual — quem atualiza com `git pull` só roda o setup de novo.
+- Mudança local que conflita para o build com aviso; nunca é apagada pelo script.
+- `ignore = dirty` no `.gitmodules`: o submódulo com patches não aparece como
+  modificado no `git status`.
+- Alternativa descartada: fork do SDK. Exigiria outro repositório público para
+  manter e esconderia o que é mudança nossa; o patch mostra exatamente isso.
+- `patches/dev/gpu-profiler.patch` (tempo de GPU por passe e por shader) não é
+  aplicado pelo build: é ferramenta de medição (`docs/TESTING.md`).
+
+## D-022 — Shaders de pixel com multiplicação comum (2026-12-23)
+
+No console, zero vezes qualquer coisa é zero, até infinito e NaN; no PC, não. O
+tradutor do SDK reproduz a regra com três instruções a mais **por multiplicação**,
+e arredonda recíprocos, raízes e logaritmos para a precisão do console. O maior
+shader da queda livre ficava com 2.218 instruções.
+
+- **Multiplicação comum nos shaders de pixel.** A diferença só existe para zero ×
+  infinito ou NaN; por isso as operações que criam infinito (recíproco, raiz
+  inversa, log, exp) passam a ter resultado limitado a ±1e30. Os shaders de
+  vértice continuam exatos: a posição de um mesmo vértice tem de sair idêntica em
+  passes diferentes.
+- **Variante para texturas simples.** Quando todas as texturas do shader são sem
+  sinal, fracionárias e sem ajuste de expoente ou de LOD na constante (35 de 35 na
+  cena medida), o shader pula o tratamento desses casos e usa a amostragem normal
+  da placa em vez de calcular as derivadas. O bit entra na chave do pipeline; se o
+  jogo mudar a constante, outra variante é usada.
+- **Suposição assumida:** infinito ou NaN vindos de vértice, constante ou textura
+  de ponto flutuante e multiplicados por zero dariam resultado diferente. Foi
+  procurado com um build de verificação (T-028); não apareceu nas cenas testadas.
+- **Volta ao modo fiel:** `--gpu.xenos.exact_pixel_shader_math=true` (ou
+  `exact_pixel_shader_math = true` em `[gpu.xenos]`), para comparar imagem.
+- Descartados: `mad` no lugar de `mul`+`add` (sem ganho); testar só o resultado da
+  multiplicação (metade do ganho); min/max nativos do D3D (tratam NaN de outro
+  jeito, e há NaN legítimo no jogo).

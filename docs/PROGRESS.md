@@ -25,8 +25,15 @@
 - **Instalação automática** (D-019, T-026): clonar, jogo em `game/` e dois
   cliques em `setup/setup.bat` — atalho na área de trabalho em ~9 min (do zero,
   com o Visual Studio já instalado), com barra de progresso.
+- **Desempenho em placas fracas** (D-021, D-022, T-028): o gargalo é a GPU. As
+  correções do SDK ficam em `patches/rexglue-sdk/` e entram sozinhas no build.
+  Primeiro ganho: shaders de pixel mais leves, +41% de FPS na placa integrada
+  (26 → 37 FPS). Medição e testes de fundo: `docs/TESTING.md`.
+- **Próximo passo:** cópias inúteis entre alvos da EDRAM antes de limpezas
+  (~4 ms de um quadro de 25 ms na placa integrada); depois, os resolves de
+  profundidade (~5 ms).
 - **Falta:** a campanha inteira (7 missões + hubs) — jogar com controle é o
-  caminho; teste de resistência longo em andamento.
+  caminho.
 
 ## Diário
 
@@ -90,3 +97,15 @@
   via `autoexec_commands.txt` (só profiling/memória; sem pular fase), menu de
   debug nos dados (`debugmenufinal`) sem acesso achado no varejo.
 - Testes em janela 1280x720 por padrão (o SDK abre em tela cheia).
+
+### 2026-12-23 — Desempenho em placas fracas
+- Pedido do proprietário (um amigo joga a ~30 FPS numa placa integrada): otimizar,
+  testar crashes e publicar cada ganho, sem atrapalhar o uso do PC.
+- `run-game.ps1 -Hidden` (área de trabalho separada, sem som nem foco),
+  `bench.ps1` (comparação intercalada), `genrex.log_fps` e medidor de tempo de GPU
+  (`patches/dev/`). Na placa integrada: CPU abaixo de 2,5 ms por quadro, GPU 38 ms.
+- Trocar opções do SDK não rendeu nada mensurável; o custo estava nos shaders de
+  pixel traduzidos (D-022). Resultado em T-028.
+- Linha do tempo de um quadro (25 ms depois do ganho): ~4,5 ms em cópias entre
+  alvos logo antes de limpezas que apagam o que foi copiado, ~5 ms em resolves de
+  profundidade, ~3 ms em resolves de cor.

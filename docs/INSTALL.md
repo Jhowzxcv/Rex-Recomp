@@ -116,6 +116,19 @@ ou a pasta com o `default.xex`, uma cópia só, nada compactado.
 `-ExecutionPolicy RemoteSigned` (só para esse processo), que basta para os
 scripts de um clone; scripts baixados da internet continuam exigindo
 assinatura. Rodar à mão: `pwsh -File setup\setup.ps1`.
+
+## Atualizar
+
+Na pasta do projeto, com o jogo fechado:
+
+```powershell
+git pull
+```
+
+e dois cliques em `setup\setup.bat` de novo. Só o que mudou é recompilado; saves e
+configurações (`dist/genrex/user/`, `dist/genrex/genrex.toml`) ficam como estão. A
+primeira abertura depois de uma atualização da parte gráfica recria o cache de shaders.
+
 ## Jogar
 
 - **Atalho "Rex-Recomp" / pacote:** `dist/genrex/Rex-Recomp.exe` — tela de configurações (vídeo,
@@ -143,6 +156,7 @@ Configurações úteis (linha de comando `--nome=valor` ou `genrex.toml`):
 | `ui.resolution` | (do monitor) | `720p`, `1080p`, `1440p`, `4k` ou `LxA` |
 | `gpu.vsync` | `true` | sincronia vertical |
 | `gpu.resolution_scale_x` / `_y` | `1` | escala interna (2 = 2×); pode custar desempenho |
+| `gpu.xenos.exact_pixel_shader_math` | `false` | `true` reproduz a aritmética do console nos shaders de pixel (D-022); bem mais lento, para tirar dúvida de imagem |
 | `apu.gain` | `1.0` | volume geral |
 | `hid.vibration` | `true` | vibração |
 

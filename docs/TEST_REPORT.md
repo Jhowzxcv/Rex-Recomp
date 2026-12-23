@@ -322,3 +322,24 @@ Só entra aqui o que foi executado, com data, comando e resultado real.
   explicação; o `build-sdk` dá erro claro quando o `rexglue.exe` não roda; o
   `setup.bat` usa `RemoteSigned` em vez de `Bypass` e avisa quem baixou o ZIP;
   `docs/INSTALL.md` ganhou "Problemas comuns".
+
+### T-028 Shaders de pixel mais leves (2026-12-23, Release, janela invisível)
+- **Medição** (`scripts/bench.ps1`, queda livre de 65 a 95 s, VSync desligado, placa
+  integrada do Ryzen 5 7600, 3 rodadas intercaladas): antes 26,0 / 26,5 / 26,4 FPS;
+  depois 37,0 / 36,9 / 37,2 FPS — média 26,3 → 37,0 (**+41%**). Quadro mediano de
+  38,0 para 27,0 ms; p95 de 52,6 para 40,0 ms.
+- **Imagem:** modo exato e modo novo lado a lado no mesmo trecho, sem diferença
+  visível. Build de verificação que pinta de magenta todo pixel em que a
+  multiplicação comum difere da do console: nenhum em mais de 18 capturas (abertura,
+  carregamento, queda livre). O mesmo build mostrou NaN legítimo num dos destroços,
+  que sai igual nos dois modos porque min/max continuam com a regra do console.
+- **Resistência** (`tests/input/new_soak.ps1`, 20 min em jogo na placa integrada):
+  1.265 s até o limite de tempo, sem crash, sem chamada não implementada e sem erro
+  novo no log. O roteiro passou da queda livre e do Boogie Pack e chegou sozinho à
+  área do deserto (cutscene, luta e exploração), com imagem e sombras corretas nas
+  20 capturas. Memória privada: 1.348 MB estável na queda livre, 1.655 MB depois de
+  carregar o deserto e estável nos 6 minutos finais. Mediana de 33 FPS (VSync desligado).
+- **Placa dedicada** (RTX 4060 Ti): 105 s com VSync, 60 FPS constantes, sem crash, imagem
+  correta em 4 capturas.
+- `tests/test_sdk_patches.ps1`: 12/12. Testes Python 27/27, C++, extração e
+  argumentos: ok.

@@ -8,12 +8,71 @@
 | `pwsh -NoProfile -File tests/test_prepare_assets.ps1` | extração/cópia dos arquivos do jogo com ISO sintética |
 | `pwsh -NoProfile -File tests/run_cpp_tests.ps1` | código C++ próprio sem o jogo (analisador do roteiro de entrada) |
 | `pwsh -NoProfile -File tests/test_winargs.ps1` | escape de argumentos da linha de comando (ida e volta pelo argv do CRT) |
+| `pwsh -NoProfile -File tests/test_sdk_patches.ps1` | aplicação das correções do SDK (`scripts/lib/sdk-patches.ps1`) num SDK de mentira |
 
 ## Setup
 
 `GENREX_SAC_STATE=0|1|2` simula a leitura do Controle Inteligente de Aplicativos
 no `setup/setup.ps1` (D-020); `GENREX_SETUP_NOPAUSE=1` tira o "pressione uma tecla"
 do `setup.bat`.
+
+## Teste de fundo e desempenho
+
+`run-game.ps1 -Hidden` roda o jogo numa área de trabalho separada do Windows: a
+janela não aparece, não ganha foco, sem som, prioridade abaixo do normal e só com o
+controle virtual. `-Adapter N` escolhe a placa, `-Affinity` limita os núcleos e
+`-CaptureAt 40,60` grava `cap-040.png`, `cap-060.png` na pasta da execução.
+
+```powershell
+pwsh scripts/run-game.ps1 -Config Release -Hidden -InputScript tests/input/perf_skydive.txt -Seconds 95 -CaptureAt 40,80
+```
+
+`--genrex.log_fps=5` grava no log, a cada 5 s, FPS e tempos de quadro (p50, p95,
+p99, pior). Com VSync ligado o FPS cai em degraus (60, 30, 20...): para comparar
+versões, `--gpu.vsync=false`.
+
+`scripts/bench.ps1` compara configurações ou executáveis no mesmo trecho do jogo, em
+rodadas intercaladas, e grava `logs/bench/<data-hora>.json`:
+
+```powershell
+$o = @('--gpu.vsync=false')
+.\scripts\bench.ps1 -Variants ([ordered]@{ antes = $o; depois = $o }) -Repeat 3 -Adapter 1 `
+    -Exe @{ antes = 'out\bench\antes\genrex.exe'; depois = 'out\bench\depois\genrex.exe' }
+```
+
+Copie os builds (`.exe` e `.dll`) para `out/bench/<nome>/` antes: o próximo build
+troca os arquivos de `out/build/`.
+
+**Resistência em jogo:** `tests/input/new_soak.ps1` gera um roteiro de comandos
+variados na 1ª fase (`-Minutes`, `-Seed`), para rodar com `-Hidden`; em paralelo,
+`scripts/sample-memory.ps1` grava a memória do processo:
+
+```powershell
+.\tests\input\new_soak.ps1 -Minutes 20 -Out logs\soak-fase1.txt
+.\scripts\run-game.ps1 -Config Release -Hidden -InputScript logs\soak-fase1.txt -Seconds 1265
+```
+
+**Tempo de GPU por passe ou por shader** (só desenvolvimento, fora do build normal):
+
+```powershell
+git -C third_party/rexglue-sdk apply ../../patches/dev/gpu-profiler.patch
+$env:GENREX_SDK_PATCHES = 'manual'; pwsh scripts/build-game.ps1 -Config Release
+$env:GENREX_GPU_PROFILE = 'passes'   # ou 'shaders', ou 'linha'; o resumo sai no log
+```
+
+`linha` mostra a cada 10 s um quadro inteiro em ordem (linhas `gpulinha:`): cada
+troca de alvo, cópia entre alvos e resolve, com o tempo — é o modo que mostra
+trabalho desperdiçado.
+
+Para desfazer: `git -C third_party/rexglue-sdk apply -R ../../patches/dev/gpu-profiler.patch`.
+
+## Mudanças no SDK
+
+O submódulo aponta para o repositório oficial do ReXGlue, sem fork. As correções do
+projeto ficam em `patches/rexglue-sdk/*.patch` e o `build-sdk`/`build-game` as aplica
+sozinho (D-021). Para mudar uma delas: `$env:GENREX_SDK_PATCHES = 'manual'`, editar e
+compilar em `third_party/rexglue-sdk`, e gravar com
+`git -C third_party/rexglue-sdk diff --output=<caminho do patch> -- <arquivos>`.
 
 ## Roteiro de entrada (controle virtual "script")
 

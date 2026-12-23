@@ -8,6 +8,7 @@
 | P-002 | `no mount covers 'ShaderDumpxe:\CompareBackEnds'`, `game:\autoexec_commands.txt` e `GAME:\Revision.ini` não existem | inofensivo (caminhos de depuração do jogo; o Xenia também não os tem); `autoexec_commands.txt` pode servir para testes de missão |
 | P-004 | Windows 11 com o Controle Inteligente de Aplicativos ligado recusa os executáveis compilados localmente (`0xC0E90002`, `STATUS_SYSTEM_INTEGRITY_POLICY_VIOLATION`) | limitação do Windows, sem exceção por arquivo; assinar não resolve (cada um compila os seus). O setup detecta e para antes de compilar (D-020); contorno: desligar o recurso (`docs/INSTALL.md`, "Problemas comuns") |
 | P-003 | Crash da thread de render depois de lutas (`sub_82FC8590`, `sub_8225BFC8`), precedido de `DeliverAPCs: normal_routine 00000034 not found` | causa corrigida (D-016, T-023): APC falso vindo do XOVERLAPPED não inicializado das conquistas; aguarda confirmação em luta no playtest. Se voltar, o log mostra "espera alertável interrompida por APC" |
+| P-005 | Os shaders de pixel não reproduzem "zero × infinito = zero" quando o infinito vem de fora do shader (vértice, constante ou textura de ponto flutuante) (D-022) | nenhum caso encontrado (T-028). Sintoma seria um pixel ou objeto preto/piscando; conferir com `exact_pixel_shader_math = true` em `[gpu.xenos]` do `genrex.toml` (bem mais lento) |
 
 ## Casos inalcançáveis transformados em armadilha (D-014)
 
