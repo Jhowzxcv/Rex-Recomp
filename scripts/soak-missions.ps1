@@ -10,13 +10,16 @@
   podem rodar juntas.
 .PARAMETER SaveFrom  Save do começo da campanha (com "Continue" abrindo a queda livre).
 .PARAMETER Missions  Missões a testar (padrão: todas; docs/TESTING.md § Abrir uma missão direto).
-.PARAMETER Minutes   Duração em jogo de cada missão (padrão 5).
+.PARAMETER Checkpoints  Checkpoints a testar em cada missão, em vez do começo dela. A
+                     missão é aberta uma vez para criar o save, e cada checkpoint parte dele.
+.PARAMETER Minutes   Duração em jogo de cada missão ou checkpoint (padrão 5).
 #>
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)] [string] $SaveFrom,
     [string[]] $Missions = @('level_1', 'level_2', 'level_3', 'level_4', 'level_5', 'level_7', 'level_8',
         'action_1', 'action_2', 'action_3', 'hub_1', 'hub_2', 'hub_3', 'hub_4', 'hub_5'),
+    [int[]] $Checkpoints = @(),
     [double] $Minutes = 5,
     [int] $Seed = 1,
     [int] $Adapter = -1,
@@ -35,18 +38,50 @@ $outFile = Join-Path (Get-GenRexLogDir 'soak') "$(Get-GenRexStamp)-$Tag.json"
 $seconds = [int](80 + 60 * $Minutes)
 $captures = @(for ($t = 60; $t -lt $seconds; $t += 60) { $t }) + ($seconds - 3)
 $results = @()
-foreach ($mission in $Missions) {
+
+# Roda o jogo escondido e devolve a pasta da execução. Sem $Mission, o "Continue" abre o
+# que estiver no save.
+function Invoke-SoakRun([string] $Mission, [string] $Script, [int] $Seconds, [int[]] $CaptureAt) {
+    $run = @{ Config = 'Release'; Hidden = $true; Adapter = $Adapter; Affinity = $Affinity; InputScript = $Script
+        Seconds = $Seconds; Saves = $saves
+        Extra = $Extra + '--genrex.log_fps=10' + "--app.cache_root=$root\saves\soak-$Tag-cache" }
+    if ($CaptureAt) { $run.CaptureAt = $CaptureAt }
+    if ($Exe) { $run.Exe = $Exe }
+    if ($Mission) { $env:GENREX_MISSION = $Mission }
+    try { $output = & "$PSScriptRoot\run-game.ps1" @run *>&1 | ForEach-Object { "$_" } } finally { $env:GENREX_MISSION = $null }
+    ($output | Select-String '^run : (.+)$').Matches[0].Groups[1].Value
+}
+
+function Reset-SoakSave([string] $From) {
     if (Test-Path -LiteralPath $saves) { Remove-Item -LiteralPath $saves -Recurse -Force }
-    Copy-Item -LiteralPath $source -Destination $saves -Recurse
+    if ($From) { Copy-Item -LiteralPath $From -Destination $saves -Recurse }
+}
+
+$steps = @(foreach ($mission in $Missions) {
+        if ($Checkpoints) { foreach ($point in $Checkpoints) { , @($mission, $point) } } else { , @($mission, $null) }
+    })
+$opened = $null
+foreach ($step in $steps) {
+    $mission, $point = $step
+    if ($null -eq $point) {
+        Reset-SoakSave $source
+    } else {
+        $base = "$saves-missao"
+        if ($opened -ne $mission) {
+            Reset-SoakSave $source
+            # A abertura de level_8 é longa, e o checkpoint só entra no save depois dela.
+            Invoke-SoakRun $mission (Join-Path $root 'tests\input\perf_mission.txt') 130 | Out-Null
+            if (Test-Path -LiteralPath $base) { Remove-Item -LiteralPath $base -Recurse -Force }
+            Copy-Item -LiteralPath $saves -Destination $base -Recurse
+            $opened = $mission
+        }
+        Reset-SoakSave
+        $output = & py -3.13 -I -X utf8 "$PSScriptRoot\save_checkpoint.py" $base --set $point --out $saves 2>&1
+        if ($LASTEXITCODE) { Write-Host "$mission checkpoint ${point}: $output"; continue }
+    }
     $script = Join-Path (Get-GenRexLogDir 'soak') "roteiro-$Tag.txt"
     & (Join-Path $root 'tests\input\new_soak.ps1') -Out $script -Minutes $Minutes -Seed ($Seed++) | Out-Null
-    $run = @{ Config = 'Release'; Hidden = $true; Adapter = $Adapter; Affinity = $Affinity; InputScript = $script
-        Seconds = $seconds; CaptureAt = $captures; Saves = $saves
-        Extra = $Extra + '--genrex.log_fps=10' + "--app.cache_root=$root\saves\soak-$Tag-cache" }
-    if ($Exe) { $run.Exe = $Exe }
-    $env:GENREX_MISSION = $mission
-    try { $output = & "$PSScriptRoot\run-game.ps1" @run *>&1 | ForEach-Object { "$_" } } finally { $env:GENREX_MISSION = $null }
-    $dir = ($output | Select-String '^run : (.+)$').Matches[0].Groups[1].Value
+    $dir = Invoke-SoakRun $(if ($null -eq $point) { $mission }) $script $seconds $captures
     $json = Get-Content -LiteralPath (Join-Path $dir 'run.json') -Raw | ConvertFrom-Json
     $log = Get-ChildItem -LiteralPath $dir -Filter *.log | Get-Content
     # Só depois da carga da missão: o menu roda muito mais rápido e estragaria a média.
@@ -56,7 +91,7 @@ foreach ($mission in $Missions) {
             elseif ($loaded -and $line -match ' fps: ([\d.]+)') { [double]::Parse($Matches[1], [cultureinfo]::InvariantCulture) }
         }) | Select-Object -Skip 2 | Sort-Object
     $results += [pscustomobject]@{
-        mission = $mission; run = Split-Path $dir -Leaf; exit = $json.exit_code; seconds = $json.seconds
+        mission = $mission; checkpoint = $point; run = Split-Path $dir -Leaf; exit = $json.exit_code; seconds = $json.seconds
         opened = $loaded; crashed = $json.diagnostics.crashed
         errors = @($json.diagnostics.errors | Where-Object { $_ -and $_ -notmatch 'CompareBackEnds' })
         unimplemented = @($json.diagnostics.unimplemented)
@@ -64,7 +99,7 @@ foreach ($mission in $Missions) {
     }
     ConvertTo-Json -InputObject @($results) -Depth 4 | Set-Content -LiteralPath $outFile -Encoding utf8
     $r = $results[-1]
-    Write-Host ("{0,-9} {1} saída={2} crash={3} erros={4} fps mediana={5} mínimo={6}{7}" -f $mission, $r.run, $r.exit, $r.crashed,
+    Write-Host ("{0,-12} {1} saída={2} crash={3} erros={4} fps mediana={5} mínimo={6}{7}" -f "$mission$(if ($null -ne $point) { " c$point" })", $r.run, $r.exit, $r.crashed,
         $r.errors.Count, $r.fps_median, $r.fps_min, $(if (-not $loaded) { ' A MISSÃO NÃO ABRIU' }))
 }
 Write-Host $outFile

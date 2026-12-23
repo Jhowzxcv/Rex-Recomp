@@ -112,6 +112,19 @@ contém a string `boot_sta...`).
 - Ponto de atenção para a Fase 6: reproduzir o momento do Slam Cannon no port
   e no Xenia Canary atual.
 
+## Save (2026-12-23)
+
+`GREX/CONTENT.XML`: um XML sem compressão nem soma de verificação, preenchido com zeros até
+100 KB. Os nomes são números (identificadores do motor), dentro de blocos (`Chunks`):
+
+- **Missão aberta:** bloco `2570647147`, inteiro sem sinal `1203224168`. Valores vistos: 0 a 4 =
+  `level_1` a `level_5`, 5 = `level_7`, 6 = `level_8`, 7 a 9 = `action_1` a `action_3`.
+- **Checkpoint:** o único inteiro com sinal do bloco `1386402837`; o nome dele muda de missão
+  para missão. Começa em 0 (na queda livre, em 1). Trocar o valor e usar "Continue" abre a
+  missão nesse ponto: confirmado na selva, checkpoint 5.
+- **Quantos existem,** pelos nomes nos dados do jogo: 8 na selva, 10 no hotel, 9 em `level_4`,
+  `level_5` e `level_7`, 13 em `level_8`, cerca de 10 no deserto e um em cada base.
+
 ## Procedimentos
 
 ### Identificar os arquivos

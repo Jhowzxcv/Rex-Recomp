@@ -75,6 +75,20 @@ minutos com comandos variados e anota crash, erros e FPS em `logs/soak/`:
 .\scripts\soak-missions.ps1 -SaveFrom saves\teste -Minutes 5 -Adapter 1
 ```
 
+**O meio das missões:** o save guarda o número do checkpoint (`docs/REVERSE_ENGINEERING.md`
+§ Save). `scripts/save_checkpoint.py` cria uma cópia dele em outro ponto, e "Continue" abre a
+missão ali, sem `GENREX_MISSION`. O teste de resistência faz isso sozinho com `-Checkpoints`:
+
+```powershell
+py -3.13 -I scripts\save_checkpoint.py saves\teste --set 5 --out saves\teste-cp5
+.\scripts\soak-missions.ps1 -SaveFrom saves\teste -Missions level_2 -Checkpoints 1,2,3 -Minutes 2 -Adapter 1
+```
+
+- **Só use números que existem na missão:** com um número além do último, o próprio jogo lê fora
+  da lista dele e fecha com erro. Não é defeito do port. `level_2` vai de 0 a 7.
+- **Erro inofensivo no log:** `EVO_Boss_Quarry.fsb` (em `level_3`) é pedido pelo jogo, mas não
+  existe no disco.
+
 **Tempo de GPU por passe ou por shader** (só desenvolvimento, fora do build normal):
 
 ```powershell
