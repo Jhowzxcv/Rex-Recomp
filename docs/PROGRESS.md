@@ -30,12 +30,16 @@
   Primeiro ganho: shaders de pixel mais leves, +41% de FPS na placa integrada
   (26 → 37 FPS). Segundo: limpezas sem cópia prévia (D-023, T-029), +18%
   (37 → 44 FPS). Terceiro: resolve direto para a memória (D-024, T-030), +42%
-  (44 → 62 FPS). Medição e testes de fundo: `docs/TESTING.md`.
-- **O que resta de desempenho:** o quadro na placa integrada caiu para ~15 ms e a maior
-  parte é a cena em si, com shaders já enxutos. Sobram as texturas recarregadas
-  depois dos resolves (~1,4 ms) e as cópias de 4x para 1x antes dos efeitos de tela
-  (~0,7 ms): poucos por cento cada. O resolve direto ainda não cobre resolução interna
-  acima de 1×.
+  (44 → 62 FPS). Medidos na queda livre. Quarto: o resolve direto também em resolução
+  interna maior (T-031), +36% em 2×. Quinto: cada objeto desenhado uma vez, em vez de uma
+  por faixa da imagem (D-026, T-032): selva 28,6 → 46,4 FPS (+62%), queda livre +8%, as
+  outras missões medidas +20 a +28%. Medição e testes de fundo: `docs/TESTING.md`.
+- **O que resta de desempenho:** a selva (`level_2`) é a cena mais pesada medida: ~21 ms por
+  quadro em 1× e ~64 ms em 2× na placa integrada. Sobram as texturas recarregadas depois
+  dos resolves (~1,4 ms) e as cópias de 4x para 1x antes dos efeitos de tela (~0,9 ms).
+- **Qualquer missão abre direto em teste** (D-025): resistência, medição e comparação de
+  imagem cobrem as 15 missões e bases, não só a queda livre. As 15 rodaram 3 min cada sem
+  crash (T-033); terminá-las ainda depende de alguém jogar.
 - **Falta:** a campanha inteira (7 missões + hubs) — jogar com controle é o
   caminho.
 
@@ -113,3 +117,10 @@
 - Linha do tempo de um quadro (25 ms depois do ganho): ~4,5 ms em cópias entre
   alvos logo antes de limpezas que apagam o que foi copiado, ~5 ms em resolves de
   profundidade, ~3 ms em resolves de cor.
+- Missões abertas direto pelo evento que o roteiro do jogo usa (D-025). A selva mostrou o
+  gargalo que a queda livre escondia: 6332 desenhos por quadro, cada objeto três vezes.
+- Resolve direto em 2× (T-031) e faixas desenhadas de uma vez (D-026, T-032).
+- Achado no caminho: o desfazer dos patches do SDK deixava um arquivo para trás quando um
+  patch cria e outro muda o mesmo arquivo; corrigido em `sdk-patches.ps1` com teste.
+- Resistência nas 15 missões e bases, sem crash (T-033).
+- Visto uma vez: "Continue" sem resposta no menu (P-006), ainda sem causa.

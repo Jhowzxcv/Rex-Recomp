@@ -159,6 +159,7 @@ Configurações úteis (linha de comando `--nome=valor` ou `genrex.toml`):
 | `gpu.xenos.exact_pixel_shader_math` | `false` | `true` reproduz a aritmética do console nos shaders de pixel (D-022); bem mais lento, para tirar dúvida de imagem |
 | `gpu.xenos.skip_overwritten_edram_transfers` | `true` | `false` volta a copiar o conteúdo antigo dos alvos antes das limpezas (D-023); mais lento, para tirar dúvida de imagem |
 | `gpu.xenos.direct_host_resolve` | `true` | `false` volta a passar pela cópia da EDRAM nos resolves (D-024); mais lento, para tirar dúvida de imagem |
+| `gpu.xenos.merge_tiled_draws` | `true` | `false` volta a desenhar cada objeto três vezes, uma por faixa da imagem (D-026); mais lento, para tirar dúvida de imagem |
 | `apu.gain` | `1.0` | volume geral |
 | `hid.vibration` | `true` | vibração |
 

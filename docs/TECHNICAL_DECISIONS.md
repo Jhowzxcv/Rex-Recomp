@@ -380,8 +380,11 @@ cópia da EDRAM → memória. Eram ~9 ms de um quadro de 23 ms na placa integrad
   escreve direto na memória, já no formato em blocos do console. Substitui um esboço
   que o SDK trazia com o mesmo nome e que ainda passava pela cópia da EDRAM.
 - **O que entra:** alvos sem e com MSAA 4x, profundidade D24S8 e cor 8_8_8_8 sem
-  conversão, na escala 1x. O resto (outros formatos, MSAA 2x, resolução interna
-  acima de 1x) continua no caminho antigo.
+  conversão, em qualquer resolução interna (acima de 1x, desde o patch 0004). O resto
+  (outros formatos, MSAA 2x) continua no caminho antigo.
+- **Acima de 1x** a memória é outra: cada grupo de 4x1 pixels do jogo vira
+  escala_x × escala_y grupos de 4 pixels do PC, coluna por coluna. São shaders próprios,
+  para os de 1x não ficarem mais lentos.
 - **Área dividida entre dois alvos:** os mapas de sombra são limpos como 4x e
   desenhados como 1x, e a posse da EDRAM fica intercalada em 128 pedaços. Pedaços da
   mesma coluna são unidos, e um resolve 1x aceita ler de um alvo 4x.
@@ -393,4 +396,52 @@ cópia da EDRAM → memória. Eram ~9 ms de um quadro de 23 ms na placa integrad
 ### Vários patches
 `git apply` com vários arquivos confere cada um contra o disco, sem os anteriores, e
 recusa um patch que mexe perto do que outro mudou. `Sync-GenRexSdkPatches` agora
-junta todos num arquivo só antes de aplicar ou desfazer.
+junta todos num arquivo só antes de aplicar. Ao desfazer, junta só para conferir e tira
+um por um, do último para o primeiro: tudo junto, o git deixa para trás um arquivo que um
+patch cria e outro muda, e o próximo conjunto não entra mais ("already exists").
+
+## D-025 — Abrir uma missão direto, para testes (2026-12-23)
+
+Medir e procurar crash fora da 1ª fase exigia jogar a campanha até lá. O roteiro da
+campanha é do próprio jogo e carrega cada fase ao receber um evento
+(`load_action_1`, `load_level_2`...), todos pela mesma função (`sub_82FEB0F0`).
+
+- **O que muda:** um gancho nessa função grava no log qual missão está carregando — útil
+  em todo relatório de crash — e, com `GENREX_MISSION` definida, troca o evento do
+  "Continue" pelo da missão pedida. Sem a variável, o jogo não muda.
+- **O que não é:** seleção de fases para o jogador. A missão abre com o save do começo da
+  campanha, sem as melhorias que o jogador teria, e grava checkpoint nele.
+- O roteiro de entrada ganhou a linha `mission`: o que vem antes é repetido até a missão
+  carregar, e o que vem depois conta a partir da carga. Os testes deixam de depender da
+  velocidade da abertura.
+
+## D-026 — As faixas da imagem desenhadas de uma vez (2026-12-23)
+
+A imagem de 1280x720 com MSAA 4x não cabe nos 10 MB da EDRAM. O jogo usa o recurso do
+console para isso (*predicated tiling*): a mesma lista de comandos roda três vezes, uma por
+faixa horizontal (256 + 256 + 208 linhas). No console, a 1ª passada mede onde cada objeto
+aparece, e as outras pulam os que não tocam a faixa. O SDK responde sempre "na tela
+inteira", então **todo objeto era desenhado três vezes**: 6332 desenhos num quadro da
+selva, com 20,7 dos 34,6 ms do quadro gastos só em geometria na placa integrada.
+
+- **O que muda:** o PC não tem o limite da EDRAM. A 1ª faixa é desenhada em alvos com a
+  altura da imagem inteira, os desenhos das outras duas são pulados, e a cópia final de
+  cada faixa lê as linhas dela nesses alvos.
+- **Por que não medir os objetos, como o console:** exigiria calcular os vértices na CPU ou
+  esperar a GPU no meio do quadro, e um objeto em duas faixas continuaria desenhado duas
+  vezes.
+- **Quem decide** é `tiled_pass.h`, lógica pura, testada em
+  `tests/cpp/test_tiled_pass.cpp`. Uma imagem só é juntada depois que outra igual passou
+  pelo caminho normal e cumpriu tudo: faixas em linhas contínuas de um alvo só, mesma
+  quantidade de desenhos em cada faixa, cópia final que limpa a faixa inteira, 1ª faixa
+  limpa por um desenho próprio, nenhum estado que só exista numa faixa.
+- **Limpezas no meio da imagem** são um desenho por faixa. As três são feitas na 1ª, no
+  ponto certo da ordem, cada uma nas linhas da sua faixa.
+- **Se algo fugir do previsto** num quadro já juntado, ele pode sair errado uma vez; o log
+  avisa, e a imagem volta ao caminho normal por 64 quadros, depois 256, 1024...
+- **Diferença de resultado:** a 1ª faixa sai idêntica bit a bit. Nas outras muda
+  menos de 1 pixel em cada 7 mil, quase sempre de leve e em borda de objeto: antes a
+  posição era arredondada já deslocada para a faixa, agora na imagem inteira (T-032).
+- **O que entra:** Direct3D 12, cor 8_8_8_8 e profundidade D24S8, com o resolve direto
+  (D-024) ligado — é o que o jogo usa. No Vulkan nada muda.
+- **Volta ao comportamento anterior:** `merge_tiled_draws = false` em `[gpu.xenos]`.

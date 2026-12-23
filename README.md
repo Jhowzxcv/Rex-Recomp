@@ -16,8 +16,8 @@ Autor: **Jhowzxcv** ([github.com/Jhowzxcv](https://github.com/Jhowzxcv)).
 ## Estado
 
 O jogo recompilado roda nativo (Debug, RelWithDebInfo e Release): boot, vídeos,
-menus, gameplay da primeira fase, saves, conquistas e áudio, sem crash nos testes
-(ver `docs/TEST_REPORT.md`). A campanha completa ainda está em playtest
+menus, saves, conquistas e áudio. Todas as missões abrem e rodam sem crash nos testes
+(ver `docs/TEST_REPORT.md`). Jogar a campanha do começo ao fim ainda está em playtest
 (`docs/PLAYTEST.md`, `docs/GAME_COMPATIBILITY.md`).
 
 ## Instalação rápida

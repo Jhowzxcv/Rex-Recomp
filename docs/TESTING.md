@@ -6,7 +6,7 @@
 |---|---|
 | `py -3.13 -I -m unittest discover -s tests -v` | scripts Python (inspeção, codegen, importações, checagem do código gerado) |
 | `pwsh -NoProfile -File tests/test_prepare_assets.ps1` | extração/cópia dos arquivos do jogo com ISO sintética |
-| `pwsh -NoProfile -File tests/run_cpp_tests.ps1` | código C++ próprio sem o jogo (analisador do roteiro de entrada) |
+| `pwsh -NoProfile -File tests/run_cpp_tests.ps1` | código C++ próprio sem o jogo: roteiro de entrada, tela de configurações e junção das faixas da imagem (D-026, exige as correções aplicadas no SDK) |
 | `pwsh -NoProfile -File tests/test_winargs.ps1` | escape de argumentos da linha de comando (ida e volta pelo argv do CRT) |
 | `pwsh -NoProfile -File tests/test_sdk_patches.ps1` | aplicação das correções do SDK (`scripts/lib/sdk-patches.ps1`) num SDK de mentira |
 
@@ -36,9 +36,12 @@ rodadas intercaladas, e grava `logs/bench/<data-hora>.json`:
 
 ```powershell
 $o = @('--gpu.vsync=false')
-.\scripts\bench.ps1 -Variants ([ordered]@{ antes = $o; depois = $o }) -Repeat 3 -Adapter 1 `
+.\scripts\bench.ps1 -Variants ([ordered]@{ antes = $o; depois = $o }) -Repeat 3 -Adapter 1 -Mission level_2 `
     -Exe @{ antes = 'out\bench\antes\genrex.exe'; depois = 'out\bench\depois\genrex.exe' }
 ```
+
+A janela medida (`-From`/`-To`) conta da carga da missão. Não rode mais nada na placa
+durante a medição.
 
 Copie os builds (`.exe` e `.dll`) para `out/bench/<nome>/` antes: o próximo build
 troca os arquivos de `out/build/`.
@@ -50,6 +53,26 @@ variados na 1ª fase (`-Minutes`, `-Seed`), para rodar com `-Hidden`; em paralel
 ```powershell
 .\tests\input\new_soak.ps1 -Minutes 20 -Out logs\soak-fase1.txt
 .\scripts\run-game.ps1 -Config Release -Hidden -InputScript logs\soak-fase1.txt -Seconds 1265
+```
+
+**Abrir uma missão direto:** com a variável `GENREX_MISSION`, "Continue" num save do
+começo da campanha abre a missão pedida em vez da queda livre. Valores: `action_1` a
+`action_3` (sequências de ação), `hub_1` a `hub_5` (base Providence) e `level_1` a
+`level_5`, `level_7`, `level_8`. Sem a variável, nada muda.
+
+```powershell
+$env:GENREX_MISSION = 'level_2'
+.\scripts\run-game.ps1 -Config Release -Hidden -InputScript tests\input\perf_mission.txt -Seconds 105 -CaptureAt 70,100 -Saves saves\teste
+$env:GENREX_MISSION = $null
+```
+
+Use sempre uma cópia do save (`-Saves`): a missão aberta assim grava checkpoint nele.
+
+**Todas as missões de uma vez:** `scripts/soak-missions.ps1` abre cada missão, joga alguns
+minutos com comandos variados e anota crash, erros e FPS em `logs/soak/`:
+
+```powershell
+.\scripts\soak-missions.ps1 -SaveFrom saves\teste -Minutes 5 -Adapter 1
 ```
 
 **Tempo de GPU por passe ou por shader** (só desenvolvimento, fora do build normal):
@@ -98,6 +121,9 @@ Uma linha por evento: `<início_s> <duração_s> <ação> [argumentos]`, `#` com
 | `stick` | `L` ou `R`, `x`, `y` (−32768..32767; y positivo = cima) | `20 3 stick L 0 32767` |
 | `trigger` | `L` ou `R`, pressão 0..255 | `25 1 trigger R 255` |
 
+- Uma linha só com `mission` divide o roteiro: o que vem antes (os menus) é repetido até o
+  jogo carregar uma missão, e os tempos do que vem depois contam da carga. Se nada carregar
+  em 120 s, o jogo é derrubado de propósito e grava o dump das threads (P-006).
 - O início é em segundos desde que o driver iniciou (boot do jogo), ou relativo ao
   início do evento anterior com `+` (`+1.5 0.2 press A`).
 - O intervalo ativo é `[início, início + duração)`. Eventos simultâneos combinam:

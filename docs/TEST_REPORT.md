@@ -379,3 +379,55 @@ Só entra aqui o que foi executado, com data, comando e resultado real.
 - **Atualização de quem já instalou:** simulada num clone com só o primeiro patch;
   a sincronização antiga recusava o conjunto novo. Corrigida, com o caso incluído em
   `tests/test_sdk_patches.ps1` (14 verificações, todas passam).
+
+### T-031 Resolve direto em resolução interna maior (2026-12-23, Release, janela invisível)
+- **Medição** (selva, `level_2`, resolução interna 2×, placa integrada, 2 rodadas
+  intercaladas): 9,6 → 13,1 FPS (**+36%**), quadro mediano de 103 para 77 ms. Em 1× o
+  caminho não muda.
+- **Exatidão:** build de verificação que roda os dois caminhos em cada resolve e compara
+  a memória na GPU, em 2×, 2,5 min na selva e 2,5 min na queda livre: 150 bilhões de
+  palavras, **0 diferenças**, nenhum resolve no caminho antigo. Um controle negativo (um
+  erro posto de propósito em cada shader) foi acusado nos quatro tipos.
+
+### T-032 As faixas da imagem desenhadas de uma vez (2026-12-23, Release, janela invisível)
+- **Medição** (placa integrada, contra a versão da T-030, rodadas intercaladas; as de 2×
+  incluem a T-031):
+
+  | Trecho | Antes | Depois | Ganho |
+  |---|---|---|---|
+  | Selva (`level_2`), 1× | 28,6 FPS | 46,4 FPS | **+62%** |
+  | Selva (`level_2`), 2× | 9,5 FPS | 15,6 FPS | **+64%** |
+  | Hotel (`level_3`), 1× | 62,3 FPS | 74,5 FPS | +20% |
+  | Floresta (`level_7`), 1× | 43,4 FPS | 54,6 FPS | +26% |
+  | Base (`hub_1`), 1× | 55,2 FPS | 70,8 FPS | +28% |
+  | Queda livre (`action_1`), 1× | 61,4 FPS | 66,4 FPS | +8% |
+
+  Selva: 2 rodadas de cada; as outras, 1. Janela de 20 a 50 s depois da carga da missão.
+- **Placa dedicada** (RTX, 2×, sincronia vertical ligada, outro jogo aberto na mesma placa):
+  60 FPS na selva por 90 s, imagem correta. É conferência, não medição de ganho.
+- **Imagem:** build de verificação que desenha cada quadro pelos dois caminhos e compara
+  todas as cópias na GPU. 14 missões em 1×, 100 s cada: 78 bilhões de pixels de cor e 23
+  bilhões de profundidade. A 1ª faixa saiu **idêntica bit a bit em todas**. Nas outras
+  duas, 0,002% dos pixels de cor mudam (0,013% na pior missão) e 390 mudam mais que
+  32/255 — bordas de objeto arredondadas para o pixel vizinho (D-026). Nenhuma diferença
+  de estêncil.
+- Em 2×, o mesmo em `level_2` e `level_3`: 1ª faixa idêntica, até 0,010% nas outras.
+- **Controle negativo:** com uma linha de erro posta de propósito, a mesma comparação acusa
+  8 a 10% dos pixels de cor e 29 a 34% dos de profundidade.
+- **Nenhum quadro juntado saiu errado** em nenhuma missão (o log avisaria).
+- **Lógica:** `tests/cpp/test_tiled_pass.cpp`; 8 defeitos postos de propósito no código,
+  os 8 acusados.
+- `level_3` e `level_7` limpam o estêncil no meio da imagem, com um desenho por faixa. A
+  primeira versão desistia de juntar nesses quadros; a comparação da estrutura dos quadros
+  entre missões mostrou o caso antes de publicar.
+
+### T-033 Resistência em todas as missões (2026-12-23, Release, janela invisível)
+- `scripts/soak-missions.ps1`, versão da T-032, placa integrada, 1×, sincronia vertical
+  desligada: as 15 missões e bases, 3 min de jogo em cada (45 min no total, mais as cargas),
+  com andar, lutar, trocar de arma, morrer e recomeçar.
+- **15 de 15 abriram e rodaram até o limite de tempo. Nenhum crash, nenhum erro novo no
+  log.** O único erro registrado em cada uma é o P-002, inofensivo.
+- 75 capturas revisadas: imagem correta em todas.
+- FPS não medido aqui: outros testes rodavam na mesma placa. A medição é a da T-032.
+- **O que não cobre:** o fim das missões, os chefes e as passagens de uma missão para a
+  outra. Isso depende do playtest da campanha.

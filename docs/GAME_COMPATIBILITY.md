@@ -1,8 +1,8 @@
 # Compatibilidade do jogo
 
-Matriz por missão: estado no Xenia Canary (referência) e no port. A lista de
-missões será preenchida a partir dos dados do próprio jogo (arquivos de nível
-e menu de seleção) na Fase 1 — não a partir de memória ou fontes secundárias.
+Matriz por missão: estado no Xenia Canary (referência) e no port. A lista vem dos
+dados do próprio jogo (nomes internos dos níveis), na ordem em que ele os numera; a
+descrição é o que se vê ao abrir cada um.
 
 Estados: `não testado` · `boot` · `jogável com defeitos` · `concluída` (só com
 evidência: log + captura + save no fim da missão) · `bloqueada` (com o defeito
@@ -25,7 +25,21 @@ em `docs/KNOWN_ISSUES.md`).
 | # | Missão | Xenia Canary | Port | Evidência |
 |---|---|---|---|---|
 | 1 | Queda livre (tutorial "Use the Left Stick to move Rex and collect the Nanites") | não testado | **boot** (em teste) — cutscene, destroços, Boogie Pack, dano, morte e checkpoint funcionam, sem defeito observado; o fim da fase ainda não foi alcançado | T-017, T-019, T-021 |
-| — | (demais missões: listar pelos dados do jogo) | | | |
+| `level_1` | Deserto | não testado | **boot** — 3 min de jogo | T-033 |
+| `level_2` | Selva | não testado | **boot** — 3 min de jogo, com lutas | T-033 |
+| `level_3` | Hotel | não testado | **boot** — 3 min de jogo, com lutas | T-033 |
+| `level_4` | Base Providence (missão) | não testado | **boot** — 3 min de jogo | T-033 |
+| `level_5` | Ruínas | não testado | **boot** — 3 min de jogo | T-033 |
+| `level_7` | Floresta à noite | não testado | **boot** — 3 min de jogo, com lutas, morte e Restart | T-033 |
+| `level_8` | Floresta de céu vermelho | não testado | **boot** — 3 min de jogo | T-033 |
+| `action_1` | Queda livre (a missão 1) | não testado | **boot** — 3 min de jogo, morte e Restart | T-033 |
+| `action_2` | Perseguição de moto | não testado | **boot** — 3 min de jogo, morte e Restart | T-033 |
+| `action_3` | Segunda queda livre | não testado | **boot** — 3 min de jogo | T-033 |
+| `hub_1` a `hub_5` | Base Providence entre as missões | não testado | **boot** — 3 min em cada | T-033 |
+
+Nas linhas da T-033 cada missão foi aberta direto (D-025) e jogada por um roteiro de
+comandos, sem crash e com imagem correta. Isso prova que ela abre e roda; **não** prova
+que dá para terminá-la. `concluída` depende de jogar cada uma até o fim.
 
 ## Referência externa
 
