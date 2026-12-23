@@ -349,3 +349,48 @@ shader da queda livre ficava com 2.218 instruções.
 - Descartados: `mad` no lugar de `mul`+`add` (sem ganho); testar só o resultado da
   multiplicação (metade do ganho); min/max nativos do D3D (tratam NaN de outro
   jeito, e há NaN legítimo no jogo).
+
+## D-023 — Limpezas de tela sem cópia prévia (2026-12-23)
+
+O jogo limpa os alvos de desenho desenhando um retângulo por cima. Como a EDRAM do
+console é uma memória só e cada alvo do PC é uma textura separada, o SDK copiava o
+conteúdo antigo de um alvo para o outro **antes** da limpeza que o apagava: ~4 ms
+de um quadro de 25 ms na placa integrada.
+
+- **O que muda:** antes de um desenho em lista de retângulos, o vertex shader é
+  executado na CPU (o SDK já fazia isso para estimar a altura) e, se o desenho
+  sobrescreve com certeza todos os pixels do retângulo, a cópia deixa essa área de
+  fora.
+- **Só entra o caso garantido:** um retângulo alinhado aos eixos, todas as amostras
+  ligadas, sem descarte de pixel nem profundidade escrita pelo shader, teste de
+  profundidade e estêncil sempre verdadeiro, profundidade **e** estêncil escritos por
+  inteiro, cor com máscara completa e sem mistura. Qualquer dúvida mantém a cópia.
+- A área dispensada é arredondada para dentro em múltiplos de 8 pixels; as bordas
+  continuam sendo copiadas.
+- **Volta ao comportamento anterior:** `skip_overwritten_edram_transfers = false` em
+  `[gpu.xenos]`.
+
+## D-024 — Resolve direto para a memória (2026-12-23)
+
+Depois de desenhar, o jogo manda copiar o alvo da EDRAM para a memória (o "resolve"),
+de onde ele é lido como textura. O SDK fazia isso em dois passos: textura do PC →
+cópia da EDRAM → memória. Eram ~9 ms de um quadro de 23 ms na placa integrada.
+
+- **O que muda:** um compute shader só (`resolve_host.cs.hlsl`) lê a textura do PC e
+  escreve direto na memória, já no formato em blocos do console. Substitui um esboço
+  que o SDK trazia com o mesmo nome e que ainda passava pela cópia da EDRAM.
+- **O que entra:** alvos sem e com MSAA 4x, profundidade D24S8 e cor 8_8_8_8 sem
+  conversão, na escala 1x. O resto (outros formatos, MSAA 2x, resolução interna
+  acima de 1x) continua no caminho antigo.
+- **Área dividida entre dois alvos:** os mapas de sombra são limpos como 4x e
+  desenhados como 1x, e a posse da EDRAM fica intercalada em 128 pedaços. Pedaços da
+  mesma coluna são unidos, e um resolve 1x aceita ler de um alvo 4x.
+- **Corrige um erro do SDK:** no resolve de profundidade 4x, o shader antigo lia a
+  amostra errada em 4 de cada 40 pixels, onde a EDRAM troca as metades do bloco. O
+  caminho direto não tem esse erro; é a única diferença de resultado entre os dois.
+- **Volta ao comportamento anterior:** `direct_host_resolve = false` em `[gpu.xenos]`.
+
+### Vários patches
+`git apply` com vários arquivos confere cada um contra o disco, sem os anteriores, e
+recusa um patch que mexe perto do que outro mudou. `Sync-GenRexSdkPatches` agora
+junta todos num arquivo só antes de aplicar ou desfazer.

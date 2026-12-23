@@ -343,3 +343,38 @@ Só entra aqui o que foi executado, com data, comando e resultado real.
   correta em 4 capturas.
 - `tests/test_sdk_patches.ps1`: 12/12. Testes Python 27/27, C++, extração e
   argumentos: ok.
+
+### T-029 Limpezas sem cópia prévia (2026-12-23, Release, janela invisível)
+- **Medição** (mesmo roteiro da T-028, 2 rodadas intercaladas, placa integrada):
+  versão anterior 37,4 / 37,3 FPS; nova 43,8 / 44,1 FPS — média 37,3 → 44,0
+  (**+18%**; +67% sobre a versão de antes da T-028). Quadro mediano de 26,8 para
+  22,8 ms; p95 de 40,1 para 32,3 ms.
+- **Imagem:** build de verificação que, antes de cada limpeza, enche a área
+  dispensada de magenta (cor) e de valores errados (profundidade e estêncil):
+  nada disso aparece em 13 capturas da abertura ao Boogie Pack. Só as 5 limpezas
+  esperadas do quadro entram na regra.
+- **Resistência:** 21 min na placa integrada sem crash nem erro novo, memória
+  estável em 1372 MB. Vale pouco como teste de jogo: o roteiro voltou à tela de
+  título e passou nela a maior parte do tempo. O roteiro foi corrigido e a
+  resistência que conta é a da T-030, que inclui esta mudança.
+
+### T-030 Resolve direto para a memória (2026-12-23, Release, janela invisível)
+- **Medição** (roteiro da T-028, 2 rodadas intercaladas, placa integrada): versão da
+  T-029 43,4 / 44,0 FPS; nova 61,7 / 62,3 FPS — média 43,7 → 62,0 (**+42%**; 2,4× a
+  versão de antes da T-028). Quadro mediano de 22,8 para 16,1 ms; p95 de 33,5 para
+  23,1 ms.
+- **Exatidão:** build de verificação que roda os dois caminhos em cada resolve e
+  compara a memória na GPU, palavra por palavra. Em 95 s: cor 16,5 bilhões de
+  palavras, profundidade 3,9 bilhões, **0 diferenças**; nenhum resolve do jogo ficou
+  no caminho antigo. Na profundidade 4x a comparação imita o erro do shader antigo
+  (D-024); sem imitar, 6,4% das palavras diferem, e o certo é o caminho novo.
+- **Resistência** (20 min em jogo na placa integrada, sincronia vertical desligada):
+  queda livre, Boogie Pack, deserto, lutas e mortes; encerrada pelo limite de tempo,
+  sem crash, sem chamada não implementada e sem erro novo no log. 44 a 60 FPS em
+  jogo. Memória privada sobe em degraus ao trocar de área (1351 → 1592 MB) e fica
+  parada nos últimos 4 min. 30 capturas revisadas, corretas.
+- **Placa dedicada** (RTX 4060 Ti, sincronia vertical ligada, 105 s): 60 FPS,
+  capturas corretas, sem erro novo no log.
+- **Atualização de quem já instalou:** simulada num clone com só o primeiro patch;
+  a sincronização antiga recusava o conjunto novo. Corrigida, com o caso incluído em
+  `tests/test_sdk_patches.ps1` (14 verificações, todas passam).

@@ -2,8 +2,8 @@
 <#
 .SYNOPSIS
   Gera um roteiro de resistência em jogo: abre a 1ª fase e varia movimento, câmera,
-  pulo e ataques por N minutos. Cai, morre e volta ao checkpoint sozinho; não usa
-  START/BACK depois da abertura, para não parar em menu.
+  pulo e ataques por N minutos. Cai, morre e volta ao checkpoint sozinho. A cada
+  40 s aperta START, A, A: na tela de título isso retoma o jogo; em jogo, pausa e volta.
 .PARAMETER Out      Roteiro gerado (padrão logs/soak-fase1.txt).
 .PARAMETER Minutes  Duração em jogo (padrão 20).
 .PARAMETER Seed     Semente: a mesma semente gera o mesmo roteiro.
@@ -22,6 +22,11 @@ $lines.AddRange([string[]]@('30 0.3 press START', '35 0.3 press START', '40 0.3 
 $start = 65.0
 # Dentro de aspas o PowerShell escreve números com ponto decimal em qualquer idioma.
 for ($t = $start; $t -lt $start + 60 * $Minutes; $t += 4) {
+    if ($t -gt $start -and ($t - $start) % 40 -eq 0) {
+        # Sem direcional: em menu, ele mudaria a opção escolhida.
+        $lines.AddRange([string[]]@("$($t + 0.5) 0.2 press START", "$($t + 1.8) 0.2 press A", "$($t + 3) 0.2 press A"))
+        continue
+    }
     $lines.Add("$t 3.5 stick L $(& $pick $sticks)")
     if ($random.Next(3) -eq 0) { $lines.Add("$t 1.5 stick R $(& $pick @('20000 0', '-20000 0'))") }
     if ($random.Next(5) -eq 0) { $lines.Add("$t 2 trigger $(& $pick @('L', 'R')) 255") }

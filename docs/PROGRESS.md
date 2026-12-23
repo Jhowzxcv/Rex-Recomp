@@ -28,10 +28,11 @@
 - **Desempenho em placas fracas** (D-021, D-022, T-028): o gargalo é a GPU. As
   correções do SDK ficam em `patches/rexglue-sdk/` e entram sozinhas no build.
   Primeiro ganho: shaders de pixel mais leves, +41% de FPS na placa integrada
-  (26 → 37 FPS). Medição e testes de fundo: `docs/TESTING.md`.
-- **Próximo passo:** cópias inúteis entre alvos da EDRAM antes de limpezas
-  (~4 ms de um quadro de 25 ms na placa integrada); depois, os resolves de
-  profundidade (~5 ms).
+  (26 → 37 FPS). Segundo: limpezas sem cópia prévia (D-023, T-029), +18%
+  (37 → 44 FPS). Terceiro: resolve direto para a memória (D-024, T-030), +42%
+  (44 → 62 FPS). Medição e testes de fundo: `docs/TESTING.md`.
+- **Próximo passo:** as texturas recarregadas depois dos resolves (~1,4 ms do quadro
+  na placa integrada) e as cópias de 4x para 1x antes dos efeitos de tela (~0,7 ms).
 - **Falta:** a campanha inteira (7 missões + hubs) — jogar com controle é o
   caminho.
 

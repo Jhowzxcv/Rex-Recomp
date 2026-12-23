@@ -157,6 +157,8 @@ Configurações úteis (linha de comando `--nome=valor` ou `genrex.toml`):
 | `gpu.vsync` | `true` | sincronia vertical |
 | `gpu.resolution_scale_x` / `_y` | `1` | escala interna (2 = 2×); pode custar desempenho |
 | `gpu.xenos.exact_pixel_shader_math` | `false` | `true` reproduz a aritmética do console nos shaders de pixel (D-022); bem mais lento, para tirar dúvida de imagem |
+| `gpu.xenos.skip_overwritten_edram_transfers` | `true` | `false` volta a copiar o conteúdo antigo dos alvos antes das limpezas (D-023); mais lento, para tirar dúvida de imagem |
+| `gpu.xenos.direct_host_resolve` | `true` | `false` volta a passar pela cópia da EDRAM nos resolves (D-024); mais lento, para tirar dúvida de imagem |
 | `apu.gain` | `1.0` | volume geral |
 | `hid.vibration` | `true` | vibração |
 

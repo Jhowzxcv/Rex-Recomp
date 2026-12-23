@@ -1,5 +1,5 @@
 diff --git a/src/gpu/xenos/d3d12/command_processor.cpp b/src/gpu/xenos/d3d12/command_processor.cpp
-index 34a7beec..ca60fb14 100644
+index 5dbfd04f..665a1a2b 100644
 --- a/src/gpu/xenos/d3d12/command_processor.cpp
 +++ b/src/gpu/xenos/d3d12/command_processor.cpp
 @@ -14,6 +14,8 @@
@@ -418,7 +418,7 @@ index b1db5816..f25f8cff 100644
    REX_PACKED_STRUCT(ShaderStoredHeader, {
      u64 ucode_data_hash;
 diff --git a/src/gpu/xenos/d3d12/render_target_cache.cpp b/src/gpu/xenos/d3d12/render_target_cache.cpp
-index 6b528dac..75d88cbb 100644
+index 31eb603c..e5390925 100644
 --- a/src/gpu/xenos/d3d12/render_target_cache.cpp
 +++ b/src/gpu/xenos/d3d12/render_target_cache.cpp
 @@ -25,6 +25,8 @@
@@ -430,7 +430,7 @@ index 6b528dac..75d88cbb 100644
  #include "gpu/xenos/d3d12/texture_cache.h"
  #include "gpu/xenos/format/dxbc.h"
  #include "gpu/xenos/pipeline/shader/dxbc_translator.h"
-@@ -1087,6 +1089,25 @@ bool D3D12RenderTargetCache::Resolve(IPhysicalMemory& memory, D3D12SharedMemory&
+@@ -1124,6 +1126,25 @@ bool D3D12RenderTargetCache::Resolve(IPhysicalMemory& memory, D3D12SharedMemory&
    }
  
    DeferredCommandList& command_list = command_processor_.GetDeferredCommandList();
@@ -456,15 +456,38 @@ index 6b528dac..75d88cbb 100644
  
    bool copied = false;
    if (resolve_info.copy_dest_extent_length) {
-@@ -3313,6 +3334,7 @@ void D3D12RenderTargetCache::PerformTransfersAndResolveClears(
+@@ -1239,8 +1260,20 @@ bool D3D12RenderTargetCache::Resolve(IPhysicalMemory& memory, D3D12SharedMemory&
+           }
+           command_processor_.SetExternalPipeline(
+               resolve_copy_pipelines_[static_cast<size_t>(copy_shader)]);
+-          command_processor_.SubmitBarriers();
+-          command_list.D3DDispatch(copy_group_count_x, copy_group_count_y, 1);
++          {
++            DeferredCommandList::ProfileScope barrier_scope(command_list, "  barreira da copia");
++            command_processor_.SubmitBarriers();
++          }
++          {
++            DeferredCommandList::ProfileScope copy_scope(
++                command_list,
++                GpuProfiler::IsOn()
++                    ? std::format("  copia {} grupos {}x{}", copy_shader_info.debug_name,
++                                  copy_group_count_x, copy_group_count_y)
++                          .c_str()
++                    : "");
++            command_list.D3DDispatch(copy_group_count_x, copy_group_count_y, 1);
++          }
+ 
+           if (draw_resolution_scaled) {
+             texture_cache.MarkCurrentScaledResolveRangeUAVWritesCommitNeeded();
+@@ -3357,6 +3390,7 @@ void D3D12RenderTargetCache::PerformTransfersAndResolveClears(
    ID3D12Device* device = provider.GetDevice();
    u64 current_submission = command_processor_.GetCurrentSubmission();
    DeferredCommandList& command_list = command_processor_.GetDeferredCommandList();
 +  DeferredCommandList::ProfileScope profile_scope(command_list, "transferencia");
  
    bool resolve_clear_needed = render_target_resolve_clear_values && resolve_clear_rectangle;
-   D3D12_RECT clear_rect;
-@@ -3985,6 +4007,22 @@ void D3D12RenderTargetCache::PerformTransfersAndResolveClears(
+   auto get_transfer_cutout = [&](u32 render_target_index) {
+@@ -4033,6 +4067,22 @@ void D3D12RenderTargetCache::PerformTransfersAndResolveClears(
            transfer_root_parameters_set |= kTransferUsedRootParameterColorSRVBit;
          }
  
@@ -487,7 +510,7 @@ index 6b528dac..75d88cbb 100644
          command_processor_.SubmitBarriers();
          for (u32 j = 0; j <= static_cast<u32>(is_stencil_bit) * 7; ++j) {
            if (is_stencil_bit) {
-@@ -4184,6 +4222,18 @@ void D3D12RenderTargetCache::SetCommandListRenderTargets(
+@@ -4232,6 +4282,18 @@ void D3D12RenderTargetCache::SetCommandListRenderTargets(
        auto& d3d12_rt = *static_cast<const D3D12RenderTarget*>(render_target);
        rtv_handles[rtv_count++] = d3d12_rt.GetDescriptorDraw().GetHandle();
      }
@@ -506,6 +529,54 @@ index 6b528dac..75d88cbb 100644
      command_processor_.GetDeferredCommandList().D3DOMSetRenderTargets(
          rtv_count, rtv_handles, FALSE, depth_and_color_render_targets[0] ? &dsv_handle : nullptr);
      are_current_command_list_render_targets_valid_ = true;
+@@ -4881,9 +4943,11 @@ bool D3D12RenderTargetCache::TryResolveCopyDirectly(
+         D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+   }
+   shared_memory.UseForWriting();
+-  command_processor_.SubmitBarriers();
+-
+   DeferredCommandList& command_list = command_processor_.GetDeferredCommandList();
++  {
++    DeferredCommandList::ProfileScope barrier_scope(command_list, "  barreira do direto");
++    command_processor_.SubmitBarriers();
++  }
+   command_list.D3DSetComputeRootSignature(direct_resolve_root_signature_);
+   command_list.D3DSetComputeRootDescriptorTable(kDirectResolveRootParameterDest,
+                                                 descriptor_dest.second);
+@@ -4926,6 +4990,13 @@ bool D3D12RenderTargetCache::TryResolveCopyDirectly(
+     }
+     command_processor_.SetExternalPipeline(
+         direct_resolve_pipelines_[is_depth][key.msaa_samples == xenos::MSAASamples::k4X]);
++    DeferredCommandList::ProfileScope direct_scope(
++        command_list, GpuProfiler::IsOn()
++                          ? std::format("  direto {} {}x -> {}x {}x{}", is_depth ? "D" : "C",
++                                        1u << u32(key.msaa_samples), 1u << u32(msaa_samples),
++                                        x1 - x0, y1 - y0)
++                                .c_str()
++                          : "");
+     // Each group covers 32x8 pixels.
+     command_list.D3DDispatch(static_cast<UINT>(x1 - x0 + 31) >> 5,
+                              static_cast<UINT>(y1 - y0 + 7) >> 3, 1);
+@@ -5134,7 +5205,18 @@ bool D3D12RenderTargetCache::DumpRenderTargets(u32 dump_base, u32 dump_row_lengt
+             kDumpRootParameterOffsets, sizeof(last_offsets) / sizeof(u32), &last_offsets, 0);
+         root_parameters_set |= kDumpRootParameterOffsetsBit;
+       }
+-      command_processor_.SubmitBarriers();
++      {
++        DeferredCommandList::ProfileScope barrier_scope(command_list, "  barreira do despejo");
++        command_processor_.SubmitBarriers();
++      }
++      DeferredCommandList::ProfileScope dump_scope(
++          command_list, GpuProfiler::IsOn()
++                            ? std::format("  despejo {}{} {}x {}x{} tiles", rt_key.is_depth ? "D" : "C",
++                                          static_cast<u32>(rt_key.resource_format),
++                                          1u << static_cast<u32>(rt_key.msaa_samples),
++                                          dispatch.width_tiles, dispatch.height_tiles)
++                                  .c_str()
++                            : "");
+       // Each group covers 40x16 samples times scale, so a 32bpp tile takes two groups at 1x1 scale.
+       command_list.D3DDispatch((dispatch.width_tiles * GetDrawResolutionScaleX())
+                                    << static_cast<u32>(!format_is_64bpp),
 diff --git a/src/gpu/xenos/d3d12/texture_cache.cpp b/src/gpu/xenos/d3d12/texture_cache.cpp
 index c0da0ccb..25f54d76 100644
 --- a/src/gpu/xenos/d3d12/texture_cache.cpp
