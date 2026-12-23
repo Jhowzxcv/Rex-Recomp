@@ -31,8 +31,11 @@
   (26 → 37 FPS). Segundo: limpezas sem cópia prévia (D-023, T-029), +18%
   (37 → 44 FPS). Terceiro: resolve direto para a memória (D-024, T-030), +42%
   (44 → 62 FPS). Medição e testes de fundo: `docs/TESTING.md`.
-- **Próximo passo:** as texturas recarregadas depois dos resolves (~1,4 ms do quadro
-  na placa integrada) e as cópias de 4x para 1x antes dos efeitos de tela (~0,7 ms).
+- **O que resta de desempenho:** o quadro na placa integrada caiu para ~15 ms e a maior
+  parte é a cena em si, com shaders já enxutos. Sobram as texturas recarregadas
+  depois dos resolves (~1,4 ms) e as cópias de 4x para 1x antes dos efeitos de tela
+  (~0,7 ms): poucos por cento cada. O resolve direto ainda não cobre resolução interna
+  acima de 1×.
 - **Falta:** a campanha inteira (7 missões + hubs) — jogar com controle é o
   caminho.
 

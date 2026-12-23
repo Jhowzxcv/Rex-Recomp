@@ -374,7 +374,8 @@ Só entra aqui o que foi executado, com data, comando e resultado real.
   jogo. Memória privada sobe em degraus ao trocar de área (1351 → 1592 MB) e fica
   parada nos últimos 4 min. 30 capturas revisadas, corretas.
 - **Placa dedicada** (RTX 4060 Ti, sincronia vertical ligada, 105 s): 60 FPS,
-  capturas corretas, sem erro novo no log.
+  capturas corretas, sem erro novo no log. Repetido com resolução interna 2× (onde o
+  resolve direto não entra, D-024): 60 FPS e imagem equivalente à da versão da T-028.
 - **Atualização de quem já instalou:** simulada num clone com só o primeiro patch;
   a sincronização antiga recusava o conjunto novo. Corrigida, com o caso incluído em
   `tests/test_sdk_patches.ps1` (14 verificações, todas passam).
