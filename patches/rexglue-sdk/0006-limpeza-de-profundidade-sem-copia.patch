@@ -1,0 +1,463 @@
+diff --git a/src/gpu/xenos/d3d12/render_target_cache.cpp b/src/gpu/xenos/d3d12/render_target_cache.cpp
+index 2b00107b..ffe9e1c8 100644
+--- a/src/gpu/xenos/d3d12/render_target_cache.cpp
++++ b/src/gpu/xenos/d3d12/render_target_cache.cpp
+@@ -1031,11 +1031,36 @@ bool D3D12RenderTargetCache::Update(bool is_rasterization_done,
+                                  normalized_color_mask, vertex_shader, pixel_shader)) {
+     return false;
+   }
++  if (drawing_merged_tiles_) {
++    ForgetUniformDepth();
++  }
+   switch (GetPath()) {
+     case Path::kHostRenderTargets: {
+       RenderTarget* const* depth_and_color_render_targets = GetLastUpdateAccumulatedRenderTargets();
+       PerformTransfersAndResolveClears(1 + xenos::kMaxColorRenderTargets,
+                                        depth_and_color_render_targets, GetLastUpdateTransfers());
++      if (!GetLastUpdateDepthFills().empty()) {
++        auto& depth_render_target =
++            *static_cast<D3D12RenderTarget*>(depth_and_color_render_targets[0]);
++        command_processor_.PushTransitionBarrier(
++            depth_render_target.GetResource(),
++            depth_render_target.SetResourceState(D3D12_RESOURCE_STATE_DEPTH_WRITE),
++            D3D12_RESOURCE_STATE_DEPTH_WRITE);
++        command_processor_.SubmitBarriers();
++        for (const DepthFill& fill : GetLastUpdateDepthFills()) {
++          D3D12_RECT fill_rect;
++          fill_rect.left = static_cast<LONG>(fill.rectangle.x_pixels * GetDrawResolutionScaleX());
++          fill_rect.top = static_cast<LONG>(fill.rectangle.y_pixels * GetDrawResolutionScaleY());
++          fill_rect.right = fill_rect.left + static_cast<LONG>(fill.rectangle.width_pixels *
++                                                               GetDrawResolutionScaleX());
++          fill_rect.bottom = fill_rect.top + static_cast<LONG>(fill.rectangle.height_pixels *
++                                                               GetDrawResolutionScaleY());
++          command_processor_.GetDeferredCommandList().D3DClearDepthStencilView(
++              depth_render_target.GetDescriptorDraw().GetHandle(),
++              D3D12_CLEAR_FLAG_DEPTH | D3D12_CLEAR_FLAG_STENCIL, fill.depth, fill.stencil, 1,
++              &fill_rect);
++        }
++      }
+       SetCommandListRenderTargets(depth_and_color_render_targets);
+     } break;
+     case Path::kPixelShaderInterlock: {
+diff --git a/src/gpu/xenos/d3d12/render_target_cache.h b/src/gpu/xenos/d3d12/render_target_cache.h
+index 289228bd..f7904211 100644
+--- a/src/gpu/xenos/d3d12/render_target_cache.h
++++ b/src/gpu/xenos/d3d12/render_target_cache.h
+@@ -61,6 +61,7 @@ class D3D12RenderTargetCache final : public RenderTargetCache {
+   void BeginSubmission();
+ 
+   Path GetPath() const override { return path_; }
++  bool CanFillDepth() const override { return path_ == Path::kHostRenderTargets; }
+ 
+   bool Update(bool is_rasterization_done, xenos::reg::RB_DEPTHCONTROL normalized_depth_control,
+               u32 normalized_color_mask, const Shader& vertex_shader,
+diff --git a/src/gpu/xenos/draw_extent_estimator.cpp b/src/gpu/xenos/draw_extent_estimator.cpp
+index ec6d3068..1bb686c4 100644
+--- a/src/gpu/xenos/draw_extent_estimator.cpp
++++ b/src/gpu/xenos/draw_extent_estimator.cpp
+@@ -72,14 +72,27 @@ DrawExtentEstimator::GetScreenRectangleCoverage(const Shader& vertex_shader) {
+   auto vgt_draw_initiator = regs.Get<xenos::reg::VGT_DRAW_INITIATOR>();
+   auto pa_cl_clip_cntl = regs.Get<xenos::reg::PA_CL_CLIP_CNTL>();
+   auto pa_cl_vte_cntl = regs.Get<xenos::reg::PA_CL_VTE_CNTL>();
+-  if (vgt_draw_initiator.prim_type != xenos::PrimitiveType::kRectangleList ||
+-      vgt_draw_initiator.num_indices != 3 ||
+-      vgt_draw_initiator.source_select != xenos::SourceSelect::kAutoIndex ||
+-      !pa_cl_clip_cntl.clip_disable || pa_cl_clip_cntl.ucp_ena || !pa_cl_vte_cntl.vtx_xy_fmt ||
+-      !pa_cl_vte_cntl.vtx_z_fmt || pa_cl_vte_cntl.vport_x_scale_ena ||
+-      pa_cl_vte_cntl.vport_x_offset_ena || pa_cl_vte_cntl.vport_y_scale_ena ||
+-      pa_cl_vte_cntl.vport_y_offset_ena || pa_cl_vte_cntl.vport_z_scale_ena ||
+-      pa_cl_vte_cntl.vport_z_offset_ena) {
++  if (vgt_draw_initiator.source_select != xenos::SourceSelect::kAutoIndex ||
++      pa_cl_clip_cntl.ucp_ena) {
++    return std::nullopt;
++  }
++  auto pa_su_sc_mode_cntl = regs.Get<xenos::reg::PA_SU_SC_MODE_CNTL>();
++  u32 vertex_count = vgt_draw_initiator.num_indices;
++  bool is_quad = vgt_draw_initiator.prim_type == xenos::PrimitiveType::kQuadList;
++  if (is_quad) {
++    if (vertex_count != 4 || pa_su_sc_mode_cntl.poly_mode != xenos::PolygonModeEnable::kDisabled ||
++        pa_cl_clip_cntl.clip_disable || !pa_cl_clip_cntl.dx_clip_space_def ||
++        pa_cl_vte_cntl.vtx_xy_fmt || pa_cl_vte_cntl.vtx_z_fmt ||
++        !pa_cl_vte_cntl.vport_x_scale_ena || !pa_cl_vte_cntl.vport_x_offset_ena ||
++        !pa_cl_vte_cntl.vport_y_scale_ena || !pa_cl_vte_cntl.vport_y_offset_ena) {
++      return std::nullopt;
++    }
++  } else if (vgt_draw_initiator.prim_type != xenos::PrimitiveType::kRectangleList ||
++             vertex_count != 3 || !pa_cl_clip_cntl.clip_disable || !pa_cl_vte_cntl.vtx_xy_fmt ||
++             !pa_cl_vte_cntl.vtx_z_fmt || pa_cl_vte_cntl.vport_x_scale_ena ||
++             pa_cl_vte_cntl.vport_x_offset_ena || pa_cl_vte_cntl.vport_y_scale_ena ||
++             pa_cl_vte_cntl.vport_y_offset_ena || pa_cl_vte_cntl.vport_z_scale_ena ||
++             pa_cl_vte_cntl.vport_z_offset_ena) {
+     return std::nullopt;
+   }
+   REX_ASSERT(vertex_shader.GetType() == xenos::ShaderType::kVertex);
+@@ -91,7 +104,7 @@ DrawExtentEstimator::GetScreenRectangleCoverage(const Shader& vertex_shader) {
+   // Added the same way as in the host viewport.
+   f32 offset_x = 0.0f;
+   f32 offset_y = 0.0f;
+-  if (regs.Get<xenos::reg::PA_SU_SC_MODE_CNTL>().vtx_window_offset_enable) {
++  if (pa_su_sc_mode_cntl.vtx_window_offset_enable) {
+     auto pa_sc_window_offset = regs.Get<xenos::reg::PA_SC_WINDOW_OFFSET>();
+     offset_x += static_cast<f32>(pa_sc_window_offset.window_x_offset);
+     offset_y += static_cast<f32>(pa_sc_window_offset.window_y_offset);
+@@ -102,16 +115,26 @@ DrawExtentEstimator::GetScreenRectangleCoverage(const Shader& vertex_shader) {
+     offset_y += 0.5f;
+   }
+ 
++  f32 scale_x = 1.0f;
++  f32 scale_y = 1.0f;
++  if (is_quad) {
++    scale_x = regs.Get<f32>(xenos::Register::PA_CL_VPORT_XSCALE);
++    scale_y = regs.Get<f32>(xenos::Register::PA_CL_VPORT_YSCALE);
++    offset_x += regs.Get<f32>(xenos::Register::PA_CL_VPORT_XOFFSET);
++    offset_y += regs.Get<f32>(xenos::Register::PA_CL_VPORT_YOFFSET);
++  }
++
+   u32 index_offset = regs.Get<xenos::reg::VGT_INDX_OFFSET>().indx_offset;
+   u32 min_index = regs.Get<xenos::reg::VGT_MIN_VTX_INDX>().min_indx;
+   u32 max_index = regs.Get<xenos::reg::VGT_MAX_VTX_INDX>().max_indx;
+ 
+-  i32 x[3], y[3];
++  i32 x[4], y[4];
++  f32 z[4];
+   bool vertices_valid = true;
+   PositionExportSink position_export_sink;
+   shader_interpreter_.SetShader(vertex_shader);
+   shader_interpreter_.SetExportSink(&position_export_sink);
+-  for (u32 i = 0; i < 3 && vertices_valid; ++i) {
++  for (u32 i = 0; i < vertex_count && vertices_valid; ++i) {
+     position_export_sink.Reset();
+     shader_interpreter_.GetTempRegisters()[0] =
+         static_cast<f32>(std::min(max_index, std::max(min_index, (i + index_offset) & 0xFFFFFF)));
+@@ -122,8 +145,21 @@ DrawExtentEstimator::GetScreenRectangleCoverage(const Shader& vertex_shader) {
+                      std::abs(position[0]) <= 16384.0f && std::abs(position[1]) <= 16384.0f &&
+                      position[2] >= 0.0f && position[2] <= 1.0f && position[3] == 1.0f;
+     if (vertices_valid) {
+-      x[i] = gpu::FloatToD3D11Fixed16p8(position[0] + offset_x);
+-      y[i] = gpu::FloatToD3D11Fixed16p8(position[1] + offset_y);
++      f32 position_x = position[0];
++      f32 position_y = position[1];
++      if (is_quad) {
++        // Clipping a rectangle to the sides of the clip space leaves a rectangle.
++        position_x = std::clamp(position_x, -1.0f, 1.0f) * scale_x;
++        position_y = std::clamp(position_y, -1.0f, 1.0f) * scale_y;
++        vertices_valid = std::abs(position_x + offset_x) <= 16384.0f &&
++                         std::abs(position_y + offset_y) <= 16384.0f;
++        if (!vertices_valid) {
++          break;
++        }
++      }
++      x[i] = gpu::FloatToD3D11Fixed16p8(position_x + offset_x);
++      y[i] = gpu::FloatToD3D11Fixed16p8(position_y + offset_y);
++      z[i] = position[2];
+     }
+   }
+   shader_interpreter_.SetExportSink(nullptr);
+@@ -131,12 +167,26 @@ DrawExtentEstimator::GetScreenRectangleCoverage(const Shader& vertex_shader) {
+     return std::nullopt;
+   }
+ 
+-  // Three corners of an axis aligned rectangle: one shares X with a neighbor and Y with the other.
+   bool is_rectangle = false;
+-  for (u32 i = 0; i < 3; ++i) {
+-    u32 j = (i + 1) % 3, k = (i + 2) % 3;
+-    is_rectangle |= (x[i] == x[j] && y[i] == y[k] && x[i] != x[k] && y[i] != y[j]) ||
+-                    (x[i] == x[k] && y[i] == y[j] && x[i] != x[j] && y[i] != y[k]);
++  if (is_quad) {
++    // Going around the corners, the sides must alternate between horizontal and vertical.
++    is_rectangle = x[0] != x[2] && y[0] != y[2] &&
++                   ((x[0] == x[1] && y[1] == y[2] && x[2] == x[3] && y[3] == y[0]) ||
++                    (y[0] == y[1] && x[1] == x[2] && y[2] == y[3] && x[3] == x[0]));
++    // Two sides in a row give the winding on the screen, where Y points down.
++    bool is_clockwise = static_cast<i64>(x[1] - x[0]) * (y[2] - y[1]) >
++                        static_cast<i64>(y[1] - y[0]) * (x[2] - x[1]);
++    bool is_front = is_clockwise == (pa_su_sc_mode_cntl.face != 0);
++    if (is_front ? pa_su_sc_mode_cntl.cull_front : pa_su_sc_mode_cntl.cull_back) {
++      return std::nullopt;
++    }
++  } else {
++    // Three corners: one shares X with a neighbor and Y with the other.
++    for (u32 i = 0; i < 3; ++i) {
++      u32 j = (i + 1) % 3, k = (i + 2) % 3;
++      is_rectangle |= (x[i] == x[j] && y[i] == y[k] && x[i] != x[k] && y[i] != y[j]) ||
++                      (x[i] == x[k] && y[i] == y[j] && x[i] != x[j] && y[i] != y[k]);
++    }
+   }
+   if (!is_rectangle) {
+     return std::nullopt;
+@@ -150,6 +200,9 @@ DrawExtentEstimator::GetScreenRectangleCoverage(const Shader& vertex_shader) {
+   i32 left = std::min({x[0], x[1], x[2]}), right = std::max({x[0], x[1], x[2]});
+   i32 top = std::min({y[0], y[1], y[2]}), bottom = std::max({y[0], y[1], y[2]});
+   RectangleCoverage coverage;
++  if (std::all_of(z + 1, z + vertex_count, [&z](f32 value) { return value == z[0]; })) {
++    coverage.depth = z[0];
++  }
+   coverage.touched = {floor_to_pixel(left + kTolerance), floor_to_pixel(top + kTolerance),
+                       ceil_to_pixel(right - kTolerance), ceil_to_pixel(bottom - kTolerance)};
+   coverage.covered = {ceil_to_pixel(left - kTolerance), ceil_to_pixel(top - kTolerance),
+diff --git a/src/gpu/xenos/draw_extent_estimator.h b/src/gpu/xenos/draw_extent_estimator.h
+index 37bc1156..ae41f0bf 100644
+--- a/src/gpu/xenos/draw_extent_estimator.h
++++ b/src/gpu/xenos/draw_extent_estimator.h
+@@ -58,11 +58,14 @@ class DrawExtentEstimator {
+     };
+     Bounds touched;
+     Bounds covered;
++    /** Depth before the viewport transform, if it is the same in the whole rectangle. */
++    std::optional<f32> depth;
+   };
+ 
+   /**
+-   * Returns the coverage of a draw of a single axis aligned rectangle in screen space, as Direct3D
+-   * draws for clears, before scissoring. Empty for any other draw, or if a depth value of the
++   * Returns the coverage of a draw of a single axis aligned rectangle, before scissoring: a
++   * rectangle list in screen space, as Direct3D draws for clears, or a quad through the viewport,
++   * as titles draw for screen effects. Empty for any other draw, or if a depth value of the
+    * rectangle is outside the 0 to 1 range.
+    *
+    * @param vertex_shader Vertex shader with analyzed ucode.
+diff --git a/src/gpu/xenos/pipeline/render_target/cache.cpp b/src/gpu/xenos/pipeline/render_target/cache.cpp
+index ad75992f..c4bf97ef 100644
+--- a/src/gpu/xenos/pipeline/render_target/cache.cpp
++++ b/src/gpu/xenos/pipeline/render_target/cache.cpp
+@@ -305,6 +305,7 @@ void RenderTargetCache::ShutdownCommon() noexcept {
+ }
+ 
+ void RenderTargetCache::ClearCache() {
++  uniform_depth_.reset();
+   if (!render_targets_.empty()) {
+     std::unordered_set<RenderTargetKey, RenderTargetKey::Hasher> used_render_targets;
+     for (const auto& ownership_range_pair : ownership_ranges_) {
+@@ -447,6 +448,7 @@ bool RenderTargetCache::Update(bool is_rasterization_done,
+       transfers.clear();
+     }
+     last_update_overwritten_render_targets_ = 0;
++    last_update_depth_fills_.clear();
+   }
+ 
+   if (!depth_and_color_rts_used_bits) {
+@@ -553,15 +555,17 @@ bool RenderTargetCache::Update(bool is_rasterization_done,
+     }
+   }
+ 
+-  // The contents that a clear done by drawing a rectangle overwrites don't need to be transferred.
++  // The contents that a clear or an effect done by drawing a rectangle overwrites don't need to be
++  // transferred.
+   Transfer::Rectangle touched_rectangle;
++  std::optional<f32> overwriting_depth;
+   if (!interlock_barrier_only && settings_.skip_overwritten_edram_transfers.Get()) {
+     last_update_overwritten_render_targets_ =
+         depth_and_color_rts_used_bits &
+         GetOverwrittenRenderTargets(normalized_depth_control, normalized_color_mask, pixel_shader);
+     if (last_update_overwritten_render_targets_ &&
+         !GetOverwrittenRectangle(vertex_shader, last_update_overwritten_rectangle_,
+-                                 touched_rectangle)) {
++                                 touched_rectangle, overwriting_depth)) {
+       last_update_overwritten_render_targets_ = 0;
+     }
+   }
+@@ -611,6 +615,18 @@ bool RenderTargetCache::Update(bool is_rasterization_done,
+     return true;
+   }
+ 
++  if (depth_and_color_rts_used_bits & 1) {
++    ReplaceUniformDepthTransfers(rt_keys[0]);
++    // Any other draw may change the depth.
++    if (uniform_depth_ && uniform_depth_->key == rt_keys[0]) {
++      uniform_depth_.reset();
++    }
++    if (is_rasterization_done && (last_update_overwritten_render_targets_ & 1) &&
++        overwriting_depth) {
++      SetUniformDepth(rt_keys[0], *overwriting_depth);
++    }
++  }
++
+   for (u32 i = 0; i < 1 + xenos::kMaxColorRenderTargets; ++i) {
+     last_update_used_render_targets_[i] =
+         (depth_and_color_rts_used_bits & (static_cast<u32>(1) << i)) ? rts[i] : nullptr;
+@@ -713,14 +729,96 @@ u32 RenderTargetCache::GetOverwrittenRenderTargets(
+   return overwritten;
+ }
+ 
++void RenderTargetCache::SetUniformDepth(RenderTargetKey key, f32 depth) {
++  const xenos::RegisterFile& regs = GetRegisterFile();
++  auto pa_su_sc_mode_cntl = regs.Get<xenos::reg::PA_SU_SC_MODE_CNTL>();
++  // Only the values that are the same in every format and that rounding can't change.
++  if (!CanFillDepth() || key.GetDepthFormat() != xenos::DepthRenderTargetFormat::kD24S8 ||
++      (depth != 0.0f && depth != 1.0f) || pa_su_sc_mode_cntl.poly_offset_front_enable ||
++      pa_su_sc_mode_cntl.poly_offset_back_enable || pa_su_sc_mode_cntl.poly_offset_para_enable ||
++      regs.Get<xenos::reg::PA_CL_VTE_CNTL>().vport_z_scale_ena ||
++      regs.Get<xenos::reg::PA_CL_VTE_CNTL>().vport_z_offset_ena) {
++    return;
++  }
++  const Transfer::Rectangle& rectangle = last_update_overwritten_rectangle_;
++  u32 tile_width = xenos::kEDRAMTileWidthSamples >>
++                   static_cast<u32>(key.msaa_samples >= xenos::MSAASamples::k4X);
++  u32 tile_height = xenos::kEDRAMTileHeightSamples >>
++                    static_cast<u32>(key.msaa_samples >= xenos::MSAASamples::k2X);
++  UniformDepth uniform;
++  uniform.key = key;
++  uniform.column_start = (rectangle.x_pixels + (tile_width - 1)) / tile_width;
++  uniform.column_end =
++      std::min((rectangle.x_pixels + rectangle.width_pixels) / tile_width, key.GetPitchTiles());
++  uniform.row_start = (rectangle.y_pixels + (tile_height - 1)) / tile_height;
++  uniform.row_end = (rectangle.y_pixels + rectangle.height_pixels) / tile_height;
++  if (uniform.column_start >= uniform.column_end || uniform.row_start >= uniform.row_end) {
++    return;
++  }
++  uniform.depth = depth;
++  auto depth_control = regs.Get<xenos::reg::RB_DEPTHCONTROL>();
++  uniform.stencil = depth_control.stencilzpass == xenos::StencilOp::kReplace
++                        ? static_cast<u8>(regs.Get<xenos::reg::RB_STENCILREFMASK>().stencilref)
++                        : 0;
++  uniform_depth_ = uniform;
++}
++
++void RenderTargetCache::ReplaceUniformDepthTransfers(RenderTargetKey dest) {
++  std::vector<Transfer>& transfers = last_update_transfers_[0];
++  if (!uniform_depth_ || transfers.empty() ||
++      dest.GetDepthFormat() != xenos::DepthRenderTargetFormat::kD24S8 ||
++      dest.base_tiles != uniform_depth_->key.base_tiles ||
++      dest.pitch_tiles_at_32bpp != uniform_depth_->key.pitch_tiles_at_32bpp) {
++    return;
++  }
++  const UniformDepth& uniform = *uniform_depth_;
++  u32 pitch_tiles = dest.GetPitchTiles();
++  std::erase_if(transfers, [&](const Transfer& transfer) {
++    if (transfer.source->GetKey() != uniform.key || transfer.host_depth_source ||
++        transfer.start_tiles < dest.base_tiles) {
++      return false;
++    }
++    u32 start = transfer.start_tiles - dest.base_tiles;
++    u32 last = transfer.end_tiles - 1 - dest.base_tiles;
++    u32 row_start = start / pitch_tiles;
++    u32 row_last = last / pitch_tiles;
++    // A range of several rows contains the last column of one of them and the first of the next.
++    bool one_row = row_start == row_last;
++    if (row_start < uniform.row_start || row_last >= uniform.row_end ||
++        (one_row ? start % pitch_tiles : 0) < uniform.column_start ||
++        (one_row ? last % pitch_tiles : pitch_tiles - 1) >= uniform.column_end) {
++      return false;
++    }
++    Transfer::Rectangle rectangles[Transfer::kMaxRectanglesWithoutCutout];
++    u32 rectangle_count =
++        transfer.GetRectangles(dest.base_tiles, pitch_tiles, dest.msaa_samples, false, rectangles);
++    for (u32 i = 0; i < rectangle_count; ++i) {
++      const Transfer::Rectangle& rectangle = rectangles[i];
++      if (!last_update_depth_fills_.empty()) {
++        Transfer::Rectangle& previous = last_update_depth_fills_.back().rectangle;
++        if (previous.x_pixels == rectangle.x_pixels &&
++            previous.width_pixels == rectangle.width_pixels &&
++            previous.y_pixels + previous.height_pixels == rectangle.y_pixels) {
++          previous.height_pixels += rectangle.height_pixels;
++          continue;
++        }
++      }
++      last_update_depth_fills_.push_back({rectangle, uniform.depth, uniform.stencil});
++    }
++    return true;
++  });
++}
++
+ bool RenderTargetCache::GetOverwrittenRectangle(const Shader& vertex_shader,
+                                                 Transfer::Rectangle& overwritten_out,
+-                                                Transfer::Rectangle& touched_out) {
++                                                Transfer::Rectangle& touched_out,
++                                                std::optional<f32>& depth_out) {
+   std::optional<DrawExtentEstimator::RectangleCoverage> coverage =
+       draw_extent_estimator_.GetScreenRectangleCoverage(vertex_shader);
+   if (!coverage) {
+     return false;
+   }
++  depth_out = coverage->depth;
+   draw_state::Scissor scissor;
+   draw_state::GetScissor(GetRegisterFile(), scissor);
+   // Rectangles of transfers are aligned to 8 pixels because of the host depth copy granularity.
+@@ -1068,6 +1166,7 @@ bool RenderTargetCache::PrepareHostRenderTargetsResolveClear(
+   depth_render_target_out = depth_render_target;
+   depth_transfers_out.clear();
+   if (depth_render_target) {
++    uniform_depth_.reset();
+     ChangeOwnership(depth_render_target_key, depth_clear_start_tiles_base_relative,
+                     depth_clear_length_tiles, &depth_transfers_out, &clear_rectangle);
+   }
+@@ -1216,6 +1315,9 @@ void RenderTargetCache::ChangeOwnership(RenderTargetKey dest, u32 start_tiles_ba
+       if (transfers_append_out) {
+         RenderTargetKey transfer_source = it->second.render_target;
+         if (!transfer_source.IsEmpty() && transfer_source != dest) {
++          if (uniform_depth_ && uniform_depth_->key == dest) {
++            uniform_depth_.reset();
++          }
+           u32 transfer_end_tiles = std::min(it->second.end_tiles, extent_end);
+           if (!cutout ||
+               Transfer::GetRangeRectangles(it->first, transfer_end_tiles, dest.base_tiles,
+diff --git a/src/gpu/xenos/pipeline/render_target/cache.h b/src/gpu/xenos/pipeline/render_target/cache.h
+index 26c2309c..9361ee5e 100644
+--- a/src/gpu/xenos/pipeline/render_target/cache.h
++++ b/src/gpu/xenos/pipeline/render_target/cache.h
+@@ -16,6 +16,7 @@
+ #include <functional>
+ #include <map>
+ #include <memory>
++#include <optional>
+ #include <unordered_map>
+ #include <utility>
+ #include <vector>
+@@ -446,6 +447,22 @@ class REX_GPU_XENOS_API RenderTargetCache : public rex::NonCopyable {
+                : nullptr;
+   }
+ 
++  /** Area of the depth render target where an update left out the transfers of a single value. */
++  struct DepthFill {
++    Transfer::Rectangle rectangle;
++    f32 depth;
++    u8 stencil;
++  };
++  /**
++   * Areas of the depth render target to fill after an update instead of transferring them, because
++   * all the samples of the source have the same value. Only added if CanFillDepth.
++   */
++  const std::vector<DepthFill>& GetLastUpdateDepthFills() const { return last_update_depth_fills_; }
++  /** Whether the implementation does the fills from GetLastUpdateDepthFills. */
++  virtual bool CanFillDepth() const { return false; }
++  /** For draws to a depth render target whose contents end up elsewhere. */
++  void ForgetUniformDepth() { uniform_depth_.reset(); }
++
+   HostDepthStoreRenderTargetConstant GetHostDepthStoreRenderTargetConstant(
+       u32 pitch_tiles, bool msaa_2x_supported) const {
+     HostDepthStoreRenderTargetConstant constant;
+@@ -589,9 +606,14 @@ class REX_GPU_XENOS_API RenderTargetCache : public rex::NonCopyable {
+    *
+    * @param overwritten_out Receives the largest aligned area that is entirely covered.
+    * @param touched_out Receives the area containing all the covered samples.
++   * @param depth_out Receives the depth of the rectangle, if it is the same everywhere.
+    */
+   bool GetOverwrittenRectangle(const Shader& vertex_shader, Transfer::Rectangle& overwritten_out,
+-                               Transfer::Rectangle& touched_out);
++                               Transfer::Rectangle& touched_out, std::optional<f32>& depth_out);
++  /** Remembers the tiles that the current draw, that overwrites depth, leaves with one value. */
++  void SetUniformDepth(RenderTargetKey key, f32 depth);
++  /** Replaces the transfers to depth from tiles with a single value with fills. */
++  void ReplaceUniformDepthTransfers(RenderTargetKey dest);
+   /**
+    * Updates ownership_ranges_ and adds the transfers needed for the change to transfers_append_out
+    * when it is not null.
+@@ -635,6 +657,18 @@ class REX_GPU_XENOS_API RenderTargetCache : public rex::NonCopyable {
+   /** Area that the last update draw overwrites, in the render targets of the mask. */
+   Transfer::Rectangle last_update_overwritten_rectangle_ = {};
+   u32 last_update_overwritten_render_targets_ = 0;
++  std::vector<DepthFill> last_update_depth_fills_;
++  /** Tiles of a depth render target that the last clear drawn to one left with a single value. */
++  struct UniformDepth {
++    RenderTargetKey key;
++    u32 column_start;
++    u32 column_end;
++    u32 row_start;
++    u32 row_end;
++    f32 depth;
++    u8 stencil;
++  };
++  std::optional<UniformDepth> uniform_depth_;
+ };
+ 
+ }  // namespace rex::gpu
