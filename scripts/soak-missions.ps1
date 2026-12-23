@@ -36,14 +36,16 @@ $saves = Join-Path $root "saves\soak-$Tag"
 $outFile = Join-Path (Get-GenRexLogDir 'soak') "$(Get-GenRexStamp)-$Tag.json"
 # Até ~60 s de abertura; na placa integrada em resolução maior ela demora mais.
 $seconds = [int](80 + 60 * $Minutes)
-$captures = @(for ($t = 60; $t -lt $seconds; $t += 60) { $t }) + ($seconds - 3)
+# 43 e 47 s: o menu antes e depois do "Continue" do roteiro (P-006).
+$captures = @(43, 47) + @(for ($t = 60; $t -lt $seconds; $t += 60) { $t }) + ($seconds - 3)
 $results = @()
 
 # Roda o jogo escondido e devolve a pasta da execução. Sem $Mission, o "Continue" abre o
 # que estiver no save.
 function Invoke-SoakRun([string] $Mission, [string] $Script, [int] $Seconds, [int[]] $CaptureAt) {
+    # "debug" registra as chamadas ao sistema: se o menu travar (P-006), o log mostra em que passo.
     $run = @{ Config = 'Release'; Hidden = $true; Adapter = $Adapter; Affinity = $Affinity; InputScript = $Script
-        Seconds = $Seconds; Saves = $saves
+        Seconds = $Seconds; Saves = $saves; LogLevel = 'debug'
         Extra = $Extra + '--genrex.log_fps=10' + "--app.cache_root=$root\saves\soak-$Tag-cache" }
     if ($CaptureAt) { $run.CaptureAt = $CaptureAt }
     if ($Exe) { $run.Exe = $Exe }
