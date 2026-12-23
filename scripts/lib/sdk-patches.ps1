@@ -41,10 +41,18 @@ function Sync-GenRexSdkPatches {
         } finally { Remove-Item -LiteralPath $joined -Force -ErrorAction SilentlyContinue }
     }
     # Com -R, o próprio git (2.30 ou mais novo) vai do último para o primeiro.
+    # Só para conferir: ao desfazer tudo junto, um arquivo criado por um patch e mudado por
+    # outro ficaria para trás, e o patch que o cria não entraria de novo.
     $undo = {
         param([string[]] $files, [string[]] $flags)
-        $null = & $apply $files (@('-R') + $flags)
-        $LASTEXITCODE -eq 0
+        $null = & $apply $files (@('-R', '--check') + $flags)
+        if ($LASTEXITCODE -ne 0) { return $false }
+        if ($flags -contains '--check') { return $true }
+        for ($i = $files.Count - 1; $i -ge 0; $i--) {
+            $null = & $apply @($files[$i]) (@('-R') + $flags)
+            if ($LASTEXITCODE -ne 0) { return $false }
+        }
+        $true
     }
     $save = {
         if (Test-Path -LiteralPath $record) { Remove-Item -LiteralPath $record -Recurse -Force }

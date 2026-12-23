@@ -46,6 +46,15 @@ try {
     git -C $sdk diff --output="$(Join-Path $patches '0003-c.patch')" -- novo.txt
     git -C $sdk reset -q; Remove-Item $new
     & $sync; Check 'patch que cria um arquivo' ((Test-Path $new) -and (Read-Code) -eq ($two -join ','))
+    git -C $sdk add novo.txt; [IO.File]::WriteAllText($new, "novo`nmudado`n")
+    git -C $sdk diff --output="$(Join-Path $patches '0004-d.patch')" -- novo.txt
+    git -C $sdk reset -q; [IO.File]::WriteAllText($new, "novo`n")
+    & $sync; Check 'outro patch muda o arquivo criado' ((Get-Content $new) -join ',' -eq 'novo,mudado')
+    Set-Content (Join-Path $patches '0005-e.patch') (Get-Content (Join-Path $patches '0003-c.patch') -Raw).Replace('novo.txt', 'outro.txt') -NoNewline
+    $threw = $false; try { & $sync } catch { $threw = $true }
+    Check 'mais um patch depois disso ainda entra' (-not $threw -and (Test-Path (Join-Path $sdk 'outro.txt')) -and (Get-Content $new) -join ',' -eq 'novo,mudado')
+    Remove-Item (Join-Path $patches '0004-d.patch'), (Join-Path $patches '0005-e.patch')
+    & $sync; Check 'retirados, sobra o arquivo como foi criado' ((Get-Content $new) -join ',' -eq 'novo' -and -not (Test-Path (Join-Path $sdk 'outro.txt')))
     Remove-Item (Join-Path $patches '0003-c.patch')
     & $sync; Check 'retirado, o arquivo criado sai' (-not (Test-Path $new) -and (Read-Code) -eq ($two -join ','))
 
