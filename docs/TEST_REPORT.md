@@ -706,4 +706,5 @@ Só entra aqui o que foi executado, com data, comando e resultado real.
 - **Achado no caminho (P-010):** ao voltar de uma missão para o título, o vídeo de fundo pisca em rosa e
   verde. Medido pela parte da tela em magenta: 0,3 ou menos (por 10 mil pixels) com o SDK original na
   placa integrada, 72 com ele na RTX a 60 FPS, 70 a 81 com as versões otimizadas na integrada.
-  Desligar o resolve direto ou o pulo de cópias não muda nada.
+  Desligar o resolve direto ou o pulo de cópias não muda nada. Alcance: 0 em 80 s de título na primeira
+  abertura, e a cena em vídeo do começo de `level_4` com as cores certas na RTX a 60 FPS.
