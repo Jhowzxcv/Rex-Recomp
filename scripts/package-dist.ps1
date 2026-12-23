@@ -14,15 +14,16 @@
   traz imagem do jogo.
 
 .PARAMETER GameRoot  Pasta do jogo (padrão: assets do repositório).
+.PARAMETER Build     Pasta com os binários (padrão: o build Release), ex.: out/bench/v1.
 .PARAMETER Shortcut  Cria (ou atualiza) o atalho "Rex-Recomp" na área de trabalho,
                      apontando para a tela de configurações, com o ícone do jogo.
 #>
 [CmdletBinding()]
-param([string] $GameRoot, [switch] $Shortcut)
+param([string] $GameRoot, [string] $Build, [switch] $Shortcut)
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot\lib\common.ps1"
 $Root = Get-GenRexRoot
-$src = Join-Path $Root 'out\build\win-amd64\Release'
+$src = if ($Build) { (Resolve-Path -LiteralPath $Build).Path } else { Join-Path $Root 'out\build\win-amd64\Release' }
 if (-not (Test-Path (Join-Path $src 'genrex.exe'))) { throw 'Release ausente — rode scripts/build-game.ps1 -Config Release.' }
 if (-not $GameRoot) { $GameRoot = Join-Path $Root 'assets' }
 $GameRoot = (Resolve-Path -LiteralPath $GameRoot).Path

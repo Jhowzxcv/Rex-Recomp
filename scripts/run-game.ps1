@@ -22,6 +22,12 @@
 .PARAMETER Fullscreen  Tela cheia (padrão do SDK). Sem ela, janela 1280x720 — testes não
                        cobrem o monitor de quem está usando o PC.
 .PARAMETER RealPads  Controles físicos e teclado (sdl3 + xinput) mesmo sem -Live/-InputScript.
+.PARAMETER Hidden    Teste de fundo: janela numa área de trabalho separada do Windows (não aparece,
+                     não ganha foco), sem som, prioridade abaixo do normal e só controle virtual.
+.PARAMETER Adapter   Placa do Direct3D 12 (gpu.d3d12.adapter): -1 a primeira, 0..15 pelo índice.
+.PARAMETER Affinity  Máscara de núcleos do processo (0 = todos), ex.: 0xF0.
+.PARAMETER Exe       Executável a rodar no lugar do build de -Config (comparar builds; bench.ps1).
+.PARAMETER CaptureAt Segundos (desde o início) em que a janela é capturada em <pasta>/cap-NNN.png (-Hidden).
 
   Saída: o código de saída do jogo; 124 se encerrado por -Seconds.
 #>
@@ -36,13 +42,18 @@ param(
     [switch] $Live,
     [string] $Saves,
     [switch] $Fullscreen,
-    [switch] $RealPads
+    [switch] $RealPads,
+    [switch] $Hidden,
+    [int] $Adapter = -1,
+    [uint64] $Affinity = 0,
+    [int[]] $CaptureAt = @(),
+    [string] $Exe
 )
 
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot\lib\common.ps1"
 $Root = Get-GenRexRoot
-$exe = Join-Path $Root "out\build\win-amd64\$Config\genrex.exe"
+$exe = if ($Exe) { (Resolve-Path -LiteralPath $Exe).Path } else { Join-Path $Root "out\build\win-amd64\$Config\genrex.exe" }
 if (-not (Test-Path -LiteralPath $exe)) { throw "$exe não existe — rode scripts/build-game.ps1 -Config $Config." }
 if (-not $GameRoot) { $GameRoot = Join-Path $Root 'assets' }
 $GameRoot = (Resolve-Path -LiteralPath $GameRoot).Path
@@ -76,9 +87,11 @@ if ($Live) {
     $env:GENREX_INPUT_LIVE = $liveFile
     Write-Host "ao vivo: $liveFile (comandos: scripts/pad.ps1)"
 }
-if ($InputScript -or $Live) {
+if ($InputScript -or $Live -or $Hidden) {
     $gameArgs += @('--hid.drivers=script', '--hid.background_input=true')
 }
+if ($Hidden) { $gameArgs += '--apu.mute=true' }
+if ($Adapter -ge 0) { $gameArgs += "--gpu.d3d12.adapter=$Adapter" }
 
 Write-Host "exe : $exe"
 Write-Host "run : $runDir"
@@ -86,18 +99,31 @@ Write-Host "args: $($gameArgs -join ' ')"
 $t0 = Get-Date
 # Argumentos com espaço precisam de aspas na linha de comando do processo.
 $argLine = Join-WinArguments $gameArgs
-$p = Start-Process -FilePath $exe -ArgumentList $argLine -WorkingDirectory $Root -PassThru `
-    -RedirectStandardOutput (Join-Path $runDir 'stdout.txt') -RedirectStandardError (Join-Path $runDir 'stderr.txt')
+if ($Hidden) {
+    . "$PSScriptRoot\lib\hidden-desktop.ps1"
+    # 0x4000 = BELOW_NORMAL_PRIORITY_CLASS: o que a pessoa estiver usando vem primeiro.
+    $p = Get-Process -Id ([GenRex.HiddenDesktop]::Start($exe, $argLine, $Root, 0x4000, $Affinity))
+    $null = $p.Handle   # mantém o código de saída legível depois do fim
+} else {
+    $p = Start-Process -FilePath $exe -ArgumentList $argLine -WorkingDirectory $Root -PassThru `
+        -RedirectStandardOutput (Join-Path $runDir 'stdout.txt') -RedirectStandardError (Join-Path $runDir 'stderr.txt')
+}
 $timedOut = $false
-if ($Seconds -gt 0) {
-    if (-not $p.WaitForExit($Seconds * 1000)) {
+$captures = [Collections.Generic.Queue[int]]::new([int[]]@($CaptureAt | Sort-Object))
+while (-not $p.WaitForExit(250)) {
+    $elapsed = ((Get-Date) - $t0).TotalSeconds
+    if ($Hidden -and $captures.Count -and $elapsed -ge $captures.Peek()) {
+        $at = $captures.Dequeue()
+        $file = Join-Path $runDir ('cap-{0:D3}.png' -f $at)
+        Write-Host "captura ${at}s: $([GenRex.HiddenDesktop]::Capture($p.Id, $file))"
+    }
+    if ($Seconds -gt 0 -and $elapsed -ge $Seconds) {
         $timedOut = $true
         Write-Host "limite de $Seconds s: encerrando o processo $($p.Id)"
         Stop-Process -Id $p.Id -Force
         $p.WaitForExit()
+        break
     }
-} else {
-    $p.WaitForExit()
 }
 $code = if ($timedOut) { 124 } else { $p.ExitCode }
 $secs = [Math]::Round(((Get-Date) - $t0).TotalSeconds, 1)

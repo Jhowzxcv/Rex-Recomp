@@ -2,10 +2,12 @@
 // Overlay de FPS e configurações próprias — ver genrex_overlay.h.
 #include "genrex_overlay.h"
 
+#include <algorithm>
 #include <array>
 #include <atomic>
 #include <chrono>
 #include <memory>
+#include <vector>
 
 #include <imgui.h>
 
@@ -25,6 +27,8 @@ class GenrexSettings final : public rex::SettingOwner {
   GenrexSettings() : SettingOwner("genrex") {}
 
   REX_SETTING(bool, show_fps, false, "Mostra o FPS do jogo no canto da tela (F5 alterna)");
+  REX_SETTING(f64, log_fps, 0.0, "Grava FPS e tempos de quadro no log a cada N segundos (0 = desligado)",
+              rex::Range{0.0, 600.0});
 };
 
 GenrexSettings& TheSettings() {
@@ -72,11 +76,49 @@ std::unique_ptr<rex::ui::IDialog> CreateFpsOverlay(rex::ui::IUISystem&) {
   return std::make_unique<FpsOverlay>();
 }
 
+// Medição para testes de desempenho (genrex.log_fps): tempos entre apresentações,
+// resumidos no log. Só a thread que apresenta passa aqui.
+class FrameTimeLog {
+ public:
+  void OnPresent(double interval_seconds) {
+    const Clock::time_point now = Clock::now();
+    if (last_ != Clock::time_point{}) {
+      times_ms_.push_back(std::chrono::duration<float, std::milli>(now - last_).count());
+    } else {
+      window_start_ = now;
+    }
+    last_ = now;
+    const double window = std::chrono::duration<double>(now - window_start_).count();
+    if (window < interval_seconds || times_ms_.empty()) {
+      return;
+    }
+    std::sort(times_ms_.begin(), times_ms_.end());
+    const auto at = [this](double q) {
+      return times_ms_[static_cast<size_t>(q * static_cast<double>(times_ms_.size() - 1))];
+    };
+    REXSYS_INFO("fps: {:.1f} quadros={} p50={:.2f}ms p95={:.2f}ms p99={:.2f}ms max={:.2f}ms",
+                static_cast<double>(times_ms_.size()) / window, times_ms_.size(), at(0.50),
+                at(0.95), at(0.99), times_ms_.back());
+    times_ms_.clear();
+    window_start_ = now;
+  }
+
+ private:
+  using Clock = std::chrono::steady_clock;
+  Clock::time_point last_{};
+  Clock::time_point window_start_{};
+  std::vector<float> times_ms_;
+};
+
 }  // namespace
 
 // Cada quadro do jogo termina em VdSwap; a única chamada fica em sub_824C4788.
 REX_MIDASM_HOOK(GenrexCountPresent, (rex::u32 /*unused*/)) {
   g_presents.fetch_add(1, std::memory_order_relaxed);
+  if (const double interval = TheSettings().log_fps.Get(); interval > 0.0) {
+    static FrameTimeLog log;
+    log.OnPresent(interval);
+  }
 }
 REX_MIDASM_AT(GenrexCountPresent, 0x824C4B10, before, r3);
 
