@@ -123,11 +123,26 @@ contém a string `boot_sta...`).
   para missão. Começa em 0 (na queda livre, em 1). Trocar o valor e usar "Continue" abre a
   missão nesse ponto: confirmado na selva, checkpoint 5.
 - **Quantos existem,** pelos nomes nos dados do jogo: 8 na selva, 10 no hotel, 9 em `level_4`,
-  `level_5` e `level_7`, 13 em `level_8`, cerca de 10 no deserto e um em cada base. A contagem é
+  `level_5` e `level_7`, 13 em `level_8`, 10 no deserto (0 a 9, confirmado na T-048) e um em cada base. A contagem é
   por nome e pode passar do que existe: em `level_4` e `level_7` o número 8 fecha o jogo na
   carga, como um número inventado. O erro é a leitura de um ponteiro inválido, sempre dentro de
   `sub_830F1A40`: às vezes em `sub_83017798`, às vezes em `sub_830DEF10`, conforme o que houver
   na memória depois da lista. Nas duas missões os válidos são 0 a 7.
+
+## Pausa e menus em Flash (2026-12-23)
+
+- **Quem pausa:** `BehaviourMenuManager` (vtable `0x8212A2B4`; bytes `+1C` "pausar o jogo" e
+  `+1D` "pausar o relógio da interface"). Entra por `sub_830E68C0`, sai por `sub_830E6838`.
+- **Relógios:** o gerenciador (ponteiro em `0x8324BA1C`) tem 5 relógios de 0x1C bytes: `+4` tempo,
+  `+8` passo, `+C` escala, `+10` escala guardada, `+14` pausado, `+18` contador de pausas. Pausar é
+  `sub_82F1F2C8`, retomar é `sub_82F1F260`. Na pausa param o do jogo e o das sequências de
+  botões; o da interface continua.
+- **Comandos para o Flash:** `sub_823A2B88` põe na fila; `sub_82F40060` manda as teclas ao filme com
+  o foco, registrado por `sub_82F40188` e retirado por `sub_82F400F0`. A resposta do filme ao jogo
+  passa por `sub_823A0278` (nome do evento e argumentos).
+- **Linha do tempo de uma pausa normal:** START; 0,2 s, `loadComplete`; 0,3 s, som de abrir; A
+  antes de ~1,33 s é ignorado, depois disso é aceito (som de confirmar e de fechar); 0,55 s mais
+  tarde o filme responde `select:0`; ~0,1 s depois o jogo volta.
 
 ## Procedimentos
 

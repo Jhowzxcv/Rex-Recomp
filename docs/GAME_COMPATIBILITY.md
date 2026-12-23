@@ -38,7 +38,7 @@ em `docs/KNOWN_ISSUES.md`).
 | `hub_1` a `hub_5` | Base Providence entre as missões | não testado | **boot** — 3 min em cada | T-033, T-040 |
 
 Repetido na versão com os patches 6 a 9 (T-037), com 1 amostra por pixel (T-042), com o patch 12 (T-045) e em 1,5× (T-046), com outros
-roteiros, também sem crash.
+roteiros, também sem crash. Os checkpoints do meio de `level_1` a `level_8` também abrem e rodam (T-045, T-048).
 Nas linhas da T-033 cada missão foi aberta direto (D-025) e jogada por um roteiro de
 comandos, sem crash e com imagem correta. Isso prova que ela abre e roda; **não** prova
 que dá para terminá-la. `concluída` depende de jogar cada uma até o fim.

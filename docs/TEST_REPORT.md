@@ -607,7 +607,7 @@ Só entra aqui o que foi executado, com data, comando e resultado real.
   1×. 15 de 15 até o limite de tempo, **nenhum crash, nenhum erro novo no log.** Outros testes
   rodavam na mesma placa, então os FPS desta rodada não valem como medida.
 - 75 capturas revisadas. 72 corretas; nas 3 últimas da queda livre (`action_1`) o jogo estava
-  **parado**: cena escura e imóvel depois de uma explosão, sem menu. Virou o P-009. A mudança só
+  **parado**: cena escura e imóvel, sem menu. Virou o P-009, que a T-048 identificou como a pausa. A mudança só
   mexe em contas dentro dos shaders, cujo resultado o jogo não lê de volta, e por isso não deve ser a
   causa; isso é dedução, porque o travamento ainda não foi reproduzido nem na versão anterior.
 - **Pontos do meio das missões,** 90 s em cada, sem crash e com imagem correta: `level_3` nos
@@ -636,3 +636,45 @@ Só entra aqui o que foi executado, com data, comando e resultado real.
 - **Placa dedicada** (RTX, sincronia vertical ligada, outro jogo aberto): 60 FPS na selva.
 - **Tela de configurações:** mostra "1,5x (1920 x 1080)" e grava as três chaves; ida e volta do
   arquivo cobertas por `tests/cpp/test_launcher_config.cpp`.
+
+### T-047 Ganho total contra o SDK original (2026-12-23, Release, janela invisível)
+- O mesmo código do jogo com as DLLs do SDK v0.14.0 sem nenhum patch e com os 13 patches. Placa
+  integrada, sem sincronia vertical, janela de 20 a 50 s depois da carga, FPS médio:
+
+  | Trecho | 1× original | 1× agora | Ganho | 2× original | 2× agora | Ganho |
+  |---|---|---|---|---|---|---|
+  | Queda livre (`action_1`) | 26,2 | 103,3 | **3,9×** | 6,5 | 26,1 | **4,0×** |
+  | Hotel (`level_3`) | 28,9 | 120,9 | **4,2×** | 7,7 | 33,7 | **4,4×** |
+  | Base (`hub_1`) | 29,9 | 117,6 | **3,9×** | 8,4 | 33,9 | **4,0×** |
+  | Selva (`level_2`) | 18,4 | 68,5 | **3,7×** | 6,3 | 23,4 | **3,7×** |
+  | Floresta (`level_7`) | 23,1 | 79,2 | **3,4×** | 6,4 | 21,8 | **3,4×** |
+
+- **Entre 3,4 e 4,4 vezes os FPS originais; em média 3,8× em 1× e 3,9× em 2×.** Em 1,5×, que o
+  SDK não tinha, são 34 a 52 FPS (T-046).
+- Uma rodada de cada caso; a selva foi medida duas vezes com a versão atual e variou menos de 1%.
+  Vale para esta placa integrada; numa placa forte, com a sincronia vertical ligada, o limite é
+  60 FPS.
+
+### T-048 Mais pontos do meio das missões e a pausa que não abre (2026-12-23, Release, janela invisível)
+- **Pontos do meio das missões,** 60 a 90 s em cada, placa integrada, sem crash e com imagem
+  correta: `level_1` nos checkpoints 1 a 9, `level_3` no 8, `level_8` nos 1 a 12 (incluindo o
+  chefe final), `action_1` no 1 e no 2 e `action_3` nos 1 e 2. `level_1` (menos o 2 e o 6) e o 8 de
+  `level_3` rodaram em 1,5×. A exceção é uma pausa presa no 2 de `action_1`, abaixo. `action_2`
+  ficou de fora: a cópia do save não tem espaço para o número novo.
+- **Cobertura somada** (T-045, esta e as rodadas entre elas, `logs/soak/`): todos os checkpoints de
+  `level_1` (1 a 9), `level_2` (1 a 7), `level_3` (1 a 9), `level_4` (1 a 7), `level_5` (1 a 8),
+  `level_7` (1 a 7) e `level_8` (1 a 12). O começo de cada missão (0) é o da T-033 em diante. Isso
+  prova que cada ponto abre e roda, não que a missão foi terminada.
+- **Além do último ponto o jogo fecha,** e não é defeito do port: o 10 de `level_1` cai no mesmo
+  endereço (`genrex.exe+0x0327be51`) com o SDK original, sem nenhum patch, e o 11 também. O 3 de
+  `action_1` e de `action_3` cai como um número inventado (20) em `level_7`.
+- **P-009 identificado como a pausa.** O teste reproduziu o travamento mais duas vezes, com dump. Nos
+  dois dumps os relógios da cena pararam no START e o da interface seguiu; o menu recebe as teclas
+  e não responde. O primeiro caso (T-045) não tem dump, mas a imagem é a mesma. Nos três o A veio
+  1,3 s depois do START, no instante em que o painel termina de abrir (~1,33 s).
+- **Tentativas de reproduzir de propósito:** 80 pausas com o A em momentos variados, 275 com o A de
+  1,28 a 1,40 s e 344 no meio de luta. **699 pausas, nenhuma presa.** A condição estava nos
+  três casos vistos, mas sozinha não basta.
+- **Hipóteses testadas e descartadas:** o argumento de `setSelection` (as pausas boas mandam o mesmo)
+  e um campo não inicializado do filme em Flash (com lixo forçado, 43 de 43 pausas normais). Nada foi
+  "corrigido" no escuro: sem causa provada, o código não mudou.

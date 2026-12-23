@@ -41,6 +41,8 @@
   em 1×, +7 a +18% em 2×. Medição e testes de fundo: `docs/TESTING.md`.
 - **Suavização da cena como opção** (D-033, T-041): 2 ou 1 amostras por pixel em vez de 4, na
   tela de configurações. Em 2× rende de +6 a +29% com imagem quase igual; o padrão não muda.
+- **Ganho total na placa integrada** (T-047): de 3,4 a 4,4 vezes os FPS do SDK original nos cinco
+  trechos medidos. Selva 18 → 68 FPS em 1× e 6 → 23 FPS em 2×.
 - **Resolução interna 1,5× (Full HD)** (D-035, T-046): entre 1× e 2×, que o SDK não tinha. Na
   placa integrada rende de +46 a +61% de FPS contra 2×; 15 missões e bases sem crash.
 - **O que resta de desempenho:** a selva (`level_2`) é a cena mais pesada medida: ~15 ms por
@@ -51,8 +53,10 @@
   crash, em cinco versões (T-033, T-037, T-040, T-042, T-045); terminá-las ainda depende de alguém
   jogar.
 - **O meio das missões também abre em teste:** o save guarda o número do checkpoint, e uma
-  cópia dele pode apontar para outro (`scripts/save_checkpoint.py`). São cerca de 70 pontos,
-  incluindo os chefes.
+  cópia dele pode apontar para outro (`scripts/save_checkpoint.py`). Todos os de `level_1` a
+  `level_8` já rodaram sem crash, chefes incluídos (T-045, T-048). Falta `action_2`.
+- **Defeitos raros em aberto,** os dois em menus em Flash: o menu do título que não aparece
+  (P-006) e a pausa que não abre (P-009). Contorno: fechar e abrir; o checkpoint fica salvo.
 - **Falta:** a campanha inteira (7 missões + hubs) — jogar com controle é o
   caminho.
 
@@ -154,7 +158,11 @@
 - Resolução interna 1,5× (D-035), a pedido do proprietário. A primeira versão falhava em
   `level_4` e `hub_3`, que copiam um alvo com outro formato logo na carga; a terceira pula essa
   cópia com um aviso (P-008). Medida e testada nas 15 missões (T-046).
-- Uma execução da queda livre ficou parada na cena da morte, sem menu (P-009). Não voltou em 364
-  pausas nem em 46 mortes provocadas. Dois alarmes do próprio teste pareciam o defeito e não eram:
+- Uma execução da queda livre ficou parada, sem menu (P-009). Parecia a cena da morte; era a
+  pausa, como a T-048 mostrou depois. Não voltou em 364 pausas nem em 46 mortes provocadas. Dois alarmes do próprio teste pareciam o defeito e não eram:
   num, o detector esperava o comando errado; no outro, era a tela "Controls Layout", que só sai
   com B. As capturas desfizeram os dois.
+- Ganho total medido contra o SDK original: de 3,4 a 4,4 vezes (T-047).
+- Os checkpoints que faltavam em `level_1`, `level_3` e `level_8` passaram, e o P-009 foi
+  reproduzido com dump: é a pausa que não abre, não a tela de morte. 699 pausas automáticas depois
+  não o repetiram, então segue em aberto, sem correção no escuro (T-048).
