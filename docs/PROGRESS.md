@@ -57,8 +57,8 @@
   `level_8` já rodaram sem crash, chefes incluídos (T-045, T-048). Falta `action_2`.
 - **Pausa que travava e menu do título que não aparecia: corrigidos** (D-036, T-049). Era uma falha do
   próprio jogo: a resposta do menu se perdia entre duas threads.
-- **Defeito visual em aberto:** ao voltar de uma missão para o título, o vídeo de fundo pisca em rosa e
-  verde (P-010). O SDK original também tem.
+- **Cores do vídeo do título corrigidas** (D-037, T-050): ao voltar de uma missão, o fundo piscava em
+  rosa e verde. Era um defeito do SDK, que não via a memória do vídeo ser trocada.
 - **Falta:** a campanha inteira (7 missões + hubs) — jogar com controle é o
   caminho.
 
@@ -173,3 +173,5 @@
   o jogo na primeira pausa; com a correção, 24 de 24 saem. A "pista" do A a 1,3 s era do roteiro de
   teste, não do defeito.
 - Ao conferir os menus apareceu o P-010 (cores do vídeo do título), que o SDK original também tem.
+- Causa do P-010 encontrada e corrigida no SDK (D-037, T-050): a placa lia a memória do vídeo anterior
+  depois de liberada, e o vídeo novo no mesmo endereço era escrito sem aviso.

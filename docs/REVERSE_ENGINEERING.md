@@ -157,6 +157,16 @@ contém a string `boot_sta...`).
   antes de ~1,33 s é ignorado, depois disso é aceito (som de confirmar e de fechar); 0,55 s mais
   tarde o filme responde `select:0`; ~0,1 s depois o jogo volta.
 
+## Vídeos em Bink (2026-12-23)
+
+- `assets/Movie/*.bik`, 1280x720 a 20 quadros por segundo. O título usa quatro: `GRex_MainMenu` (595
+  quadros), `_1` (55), `_2` (540, o que se repete no menu) e `_3` (74).
+- Cada vídeo aberto aloca dois quadros que se alternam, cada um com três planos separados: brilho
+  (`0xE1000` bytes) e duas cores (`0x44000` cada). Fechar um vídeo e abrir o próximo devolve os mesmos
+  endereços, o que expôs o P-010 (D-037).
+- `sub_83180C58` é o `BinkDoFrameAsync`, `sub_831809B8` a decodificação na outra thread e
+  `sub_8317A458` o registro dos planos, chamado pelo jogo em `sub_82E62210`.
+
 ## Procedimentos
 
 ### Identificar os arquivos

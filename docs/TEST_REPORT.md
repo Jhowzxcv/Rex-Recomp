@@ -708,3 +708,34 @@ Só entra aqui o que foi executado, com data, comando e resultado real.
   placa integrada, 72 com ele na RTX a 60 FPS, 70 a 81 com as versões otimizadas na integrada.
   Desligar o resolve direto ou o pulo de cópias não muda nada. Alcance: 0 em 80 s de título na primeira
   abertura, e a cena em vídeo do começo de `level_4` com as cores certas na RTX a 60 FPS.
+
+### T-050 Cores do vídeo do título: causa provada e corrigida (2026-12-23, Release, janela invisível)
+- **Onde a cor se perde:** o vídeo tem três planos (brilho, azul, vermelho) e dois quadros que se
+  alternam. Comparando cada captura com o vídeo decodificado à parte, brilho e azul estão sempre no
+  quadro certo. O vermelho, em parte das capturas, está parado sempre na mesma imagem.
+- **Causa:** o jogo troca de vídeo liberando e pedindo de novo a mesma memória. Em 5.572 alocações,
+  só 9 vieram com páginas que a placa ainda dava como válidas: os três planos de um quadro, em três
+  aberturas de vídeo. Depois da troca, o plano vermelho não recebeu **nenhum** aviso de
+  escrita, contra 76 e 18 nos outros dois. Esses se salvam por serem vizinhos de memória vigiada; o
+  vermelho fica isolado.
+- **Mesmo programa, correção desligada e ligada** (saída de `level_4` para o título, 21 capturas):
+
+  | Execução | Capturas com o vermelho fora do quadro |
+  |---|---|
+  | Desligada, RTX, três rodadas | 11, 8 e 9 de 21 |
+  | Ligada (primeira versão dela), RTX | 0 de 21 |
+  | Ligada (primeira versão dela), placa integrada | 0 de 21 |
+  | Versão final, RTX | 0 de 21 |
+  | Versão final, placa integrada | 0 de 21 |
+
+- **Teste automático no SDK** (`heap_allocation_test.cpp`): falha sem a correção, passa com ela. Os
+  outros testes de kernel do SDK passam (952), assim como os testes C++, os de patches e os 32 em Python.
+- **Regressão:** 15 missões e bases, 1 min em cada, metade em cada placa: **15 de 15 sem crash**,
+  75 capturas revisadas.
+- **Um caso à parte (P-011):** numa das execuções, em `hub_5`, as salas sumiram e só portas e
+  personagens apareciam. O mesmo roteiro, com pequenos atrasos, não repetiu isso em 16 tentativas com
+  a correção nem em 16 sem ela; 12 min de partidas aleatórias em cada uma
+  também não. A correção não explica o caso: ela só provoca uma releitura, e o SDK já relê toda a
+  geometria a cada quadro (medido: ~700 páginas por quadro). As salas ficaram fora por milhares de
+  quadros, então o jogo não as mandou desenhar. Causa em aberto.
+- **FPS iguais:** 104,6 antes e 105,2 depois (queda livre, 1×, placa integrada, duas rodadas de cada).

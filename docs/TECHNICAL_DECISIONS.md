@@ -630,3 +630,22 @@ console escapava disso pelo ritmo das threads, não dá para saber daqui.
 - **Alternativas descartadas:** só pular a leitura quando a lista está vazia resolveria a perda, mas
   não a leitura do nome sem o argumento nem a lista realocada durante a leitura. Uma trava em volta
   das funções originais ficaria presa durante chamadas do jogo, com risco de travar as duas threads.
+
+## D-037 — Memória lida pela placa depois de liberada (2026-12-23)
+
+Defeito do SDK, visto no P-010. Para não copiar texturas à toa, o SDK guarda na placa o que já leu e
+protege essas páginas contra escrita: quando o jogo escreve, a proteção avisa e a cópia é descartada.
+Uma página **liberada** não tem como ser protegida. Se a placa ainda a lê, por causa de um desenho que
+estava na fila, a cópia fica marcada como válida sem vigia nenhuma. O jogo então recebe a mesma
+memória de volta, escreve nela, e ninguém avisa: a placa segue com a imagem velha.
+
+- **O que muda** (`patches/rexglue-sdk/0014`): a página lida nessa situação fica marcada, e a próxima
+  alocação dela avisa que o conteúdo é novo. Sem página marcada, a alocação não faz nada a mais.
+- **Só memória que estava livre:** uma segunda alocação sobre memória em uso não avisa, para não
+  descartar o que a placa desenhou ali.
+- **Alternativa descartada:** avisar em toda alocação, sem marcar. Funcionou no jogo, mas a alocação
+  passaria a esperar uma trava que a liberação segura, e um teste do SDK garante que ela não espera.
+- **Só afeta texturas:** a geometria não depende disso, porque o SDK já a relê inteira a cada quadro
+  (`gpu.xenos.clear_memory_page_state`, ligado por padrão). Uma textura só é relida com aviso.
+- **Fora do alcance:** uma página que o jogo só pode ler, e que depois passa a poder escrever, tem uma
+  falha parecida no código do SDK. Nenhum caso visto no jogo, então ficou como está.
